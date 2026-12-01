@@ -261,5 +261,68 @@ describe("Widget Portfolio Valuation & Formatting Service", () => {
       id: "p-sg",
       name: "SG Stocks",
     });
+    expect(payload.contentHash).toBe(
+      payload.snapshotsByPortfolio["p-main"].contentHash,
+    );
+  });
+
+  it("keeps USD Total P&L sort strictly aligned with displayed USD gain even when purchase-date FX differed", () => {
+    const mixedFxBuckets: SerializedFifoBucket[] = [
+      {
+        ...buckets[0],
+        instrumentId: "inst-vtv",
+        symbol: "VTV",
+        name: "Vanguard Value ETF",
+        sharesHeld: "6",
+        openCostBasis: "1308",
+        // Bought at low USD/SGD (1.25) -> S$1,635
+        openCostBasisInBase: "1635",
+      },
+      {
+        ...buckets[0],
+        instrumentId: "inst-jepi",
+        symbol: "JEPI",
+        name: "JPMorgan Equity Premium Income",
+        sharesHeld: "33",
+        openCostBasis: "1818.35",
+        // Bought at high USD/SGD (1.36) -> S$2,472.96
+        openCostBasisInBase: "2472.96",
+      },
+    ];
+
+    const mixedQuotes: Record<string, ResolvedInstrumentQuote> = {
+      VTV: {
+        ...quotesBySymbol.AAPL,
+        symbol: "VTV",
+        price: "223.30", // MV = US$1,339.80 -> +US$31.80
+        previousClose: "222.30",
+        dayChange: "1.00",
+        dayChangePercent: "0.45",
+      },
+      JEPI: {
+        ...quotesBySymbol.AAPL,
+        symbol: "JEPI",
+        price: "56.81", // MV = US$1,874.73 -> +US$56.38
+        previousClose: "56.70",
+        dayChange: "0.11",
+        dayChangePercent: "0.19",
+      },
+    };
+
+    const payload = buildWidgetPortfolioPayload({
+      requestedPortfolioId: "p-main",
+      portfolios,
+      defaultPortfolioId: "p-main",
+      buckets: mixedFxBuckets,
+      quotesBySymbol: mixedQuotes,
+      fxUsdToSgd: "1.2916",
+      baseCurrency: "SGD",
+      now: new Date("2026-12-01T05:30:00.000Z"),
+    });
+
+    // JEPI (+US$56.38) must sort ahead of VTV (+US$31.80) at default Total sort
+    expect(payload.holdings.map((h) => h.symbol)).toEqual(["JEPI", "VTV"]);
+    expect(payload.holdings[0].totalAbsFormatted).toBe("+US$56.38");
+    expect(payload.holdings[1].totalAbsFormatted).toBe("+US$31.80");
   });
 });

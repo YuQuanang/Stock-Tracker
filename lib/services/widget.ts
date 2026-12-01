@@ -107,17 +107,62 @@ function parseFiniteOrNull(raw: string | number | null | undefined): number | nu
 }
 
 /**
- * Default widget ordering: highest -> lowest Total Unrealized P&L amount in
- * base currency (`SGD`), keeping any unpriced open positions anchored at bottom.
+ * Converts a row's displayed native P&L amount (`USD` or `SGD`) into
+ * `baseCurrency` at the current `USD -> SGD` exchange rate so default widget
+ * sorting (`highest -> lowest` Total or Daily amount) is always monotonic with
+ * the exact dollar amounts displayed in Column 4 while normalizing `US$` vs `S$`.
+ */
+function convertDisplayedAmountToBase(
+  nativeAmountRaw: string | number | null | undefined,
+  rowCurrency: string,
+  baseCurrency: string,
+  fxUsdToSgdRaw: string | null,
+): number | null {
+  const nativeAmount = parseFiniteOrNull(nativeAmountRaw);
+  if (nativeAmount === null) {
+    return null;
+  }
+  if (rowCurrency === baseCurrency) {
+    return nativeAmount;
+  }
+  const fx = parseFiniteOrNull(fxUsdToSgdRaw);
+  if (fx === null || fx <= 0) {
+    return nativeAmount;
+  }
+  if (rowCurrency === "USD" && baseCurrency === "SGD") {
+    return nativeAmount * fx;
+  }
+  if (rowCurrency === "SGD" && baseCurrency === "USD") {
+    return nativeAmount / fx;
+  }
+  return nativeAmount;
+}
+
+/**
+ * Default widget ordering: highest -> lowest Total Unrealized P&L amount
+ * converted at current FX into `baseCurrency` (`SGD`), keeping any unpriced
+ * open positions anchored at the bottom.
  */
 function sortOpenRowsByDefaultTotalAmountDesc(
   rows: ValuedHoldingRow[],
+  baseCurrency: string,
+  fxUsdToSgd: string | null,
 ): ValuedHoldingRow[] {
   const openRows = rows.filter((row) => row.isOpenPosition);
 
   const sorted = [...openRows].sort((a, b) => {
-    const left = parseFiniteOrNull(a.unrealizedPnlInBase ?? a.unrealizedPnl);
-    const right = parseFiniteOrNull(b.unrealizedPnlInBase ?? b.unrealizedPnl);
+    const left = convertDisplayedAmountToBase(
+      a.unrealizedPnl,
+      a.currency,
+      baseCurrency,
+      fxUsdToSgd,
+    );
+    const right = convertDisplayedAmountToBase(
+      b.unrealizedPnl,
+      b.currency,
+      baseCurrency,
+      fxUsdToSgd,
+    );
     if (left === null && right === null) {
       return a.symbol.localeCompare(b.symbol);
     }
@@ -160,16 +205,26 @@ function buildScopedSnapshot(params: {
     baseCurrency: params.baseCurrency,
   });
 
-  const sortedOpenRows = sortOpenRowsByDefaultTotalAmountDesc(rows);
+  const sortedOpenRows = sortOpenRowsByDefaultTotalAmountDesc(
+    rows,
+    params.baseCurrency,
+    params.fxUsdToSgd,
+  );
 
   const holdings: WidgetHoldingItem[] = sortedOpenRows.map((row) => {
     const valueSort = parseFiniteOrNull(row.marketValueInBase ?? row.marketValue);
     const sharesSort = parseFiniteOrNull(row.sharesHeld) ?? 0;
-    const totalAbsSort = parseFiniteOrNull(
-      row.unrealizedPnlInBase ?? row.unrealizedPnl,
+    const totalAbsSort = convertDisplayedAmountToBase(
+      row.unrealizedPnl,
+      row.currency,
+      params.baseCurrency,
+      params.fxUsdToSgd,
     );
-    const dailyAbsSort = parseFiniteOrNull(
-      row.dayChangeInBase ?? row.dayChangeAmount,
+    const dailyAbsSort = convertDisplayedAmountToBase(
+      row.dayChangeAmount,
+      row.currency,
+      params.baseCurrency,
+      params.fxUsdToSgd,
     );
 
     return {
@@ -313,17 +368,8 @@ export function buildWidgetPortfolioPayload(params: {
       updatedTimeLabel,
     });
 
-  const bundleHash = createHash("sha256")
-    .update(
-      JSON.stringify(
-        portfolioOptions.map((opt) => snapshotsByPortfolio[opt.id]?.contentHash),
-      ),
-    )
-    .digest("hex")
-    .slice(0, 16);
-
   return {
-    contentHash: bundleHash,
+    contentHash: activeScoped.contentHash,
     portfolios: portfolioOptions,
     selectedPortfolio: activeScoped.selectedPortfolio,
     summary: activeScoped.summary,

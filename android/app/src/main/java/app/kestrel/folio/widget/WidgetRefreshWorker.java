@@ -14,9 +14,6 @@ import androidx.work.PeriodicWorkRequest;
 import androidx.work.WorkManager;
 import androidx.work.Worker;
 import androidx.work.WorkerParameters;
-import app.kestrel.folio.R;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import org.json.JSONObject;
 
@@ -148,7 +145,8 @@ public class WidgetRefreshWorker extends Worker {
             return;
         }
 
-        Map<String, JSONObject> cacheByPortfolioKey = new HashMap<>();
+        JSONObject sharedBundle = null;
+        boolean attemptedNetworkFetch = false;
 
         for (int appWidgetId : widgetIds) {
             String previousHash = WidgetStore.getContentHash(context, appWidgetId);
@@ -160,25 +158,26 @@ public class WidgetRefreshWorker extends Worker {
                 requestedPortfolioId == null ? "" : requestedPortfolioId;
 
             try {
-                JSONObject payload;
-                if (cacheByPortfolioKey.containsKey(requestKey)) {
-                    payload = cacheByPortfolioKey.get(requestKey);
-                } else {
-                    payload = WidgetHttpClient.fetchPortfolioSnapshot(
+                if (!attemptedNetworkFetch) {
+                    attemptedNetworkFetch = true;
+                    sharedBundle = WidgetHttpClient.fetchPortfolioSnapshot(
                         context,
                         requestKey
                     );
-                    cacheByPortfolioKey.put(requestKey, payload);
                 }
 
                 WidgetStore.setSyncing(context, appWidgetId, false);
 
-                if (payload == null) {
+                if (sharedBundle == null) {
                     // 401 Unauthorized: prompt user cleanly to open app once
                     PortfolioWidgetProvider.renderWidget(context, mgr, appWidgetId);
                     continue;
                 }
 
+                JSONObject payload = resolveScopedPayloadForWidget(
+                    sharedBundle,
+                    requestKey
+                );
                 String newHash = payload.optString("contentHash", "");
                 boolean contentChanged =
                     newHash.isEmpty() || !newHash.equals(previousHash);
@@ -200,6 +199,33 @@ public class WidgetRefreshWorker extends Worker {
                     PortfolioWidgetProvider.renderWidget(context, mgr, appWidgetId);
                 }
             }
+        }
+    }
+
+    private static JSONObject resolveScopedPayloadForWidget(
+        JSONObject bundle,
+        String requestedPortfolioId
+    ) {
+        if (requestedPortfolioId == null || requestedPortfolioId.isEmpty()) {
+            return bundle;
+        }
+        JSONObject allSnapshots = bundle.optJSONObject("snapshotsByPortfolio");
+        if (allSnapshots == null) {
+            return bundle;
+        }
+        JSONObject scoped = allSnapshots.optJSONObject(requestedPortfolioId);
+        if (scoped == null) {
+            return bundle;
+        }
+        try {
+            JSONObject merged = new JSONObject(scoped.toString());
+            if (bundle.has("portfolios")) {
+                merged.put("portfolios", bundle.optJSONArray("portfolios"));
+            }
+            merged.put("snapshotsByPortfolio", allSnapshots);
+            return merged;
+        } catch (Exception ex) {
+            return bundle;
         }
     }
 }
