@@ -411,8 +411,10 @@ async function hydrateSerializedWatchlistItem(
 export async function getWatchlistPageSnapshot(options?: {
   db?: Database;
   fetchImpl?: typeof fetch;
+  cacheOnly?: boolean;
 }): Promise<WatchlistPageSnapshot> {
   const database = options?.db ?? (await getDb());
+  const cacheOnly = options?.cacheOnly ?? false;
   const now = new Date();
   const initialMarket = getCombinedMarketOverview(now);
 
@@ -485,42 +487,49 @@ export async function getWatchlistPageSnapshot(options?: {
         db: database,
         now,
         includeSparklines: true,
+        cacheOnly,
         fetchImpl: options?.fetchImpl,
       }),
-      fetchExchangeRateToSgd({
-        from: "USD",
-        now,
-        fetchImpl: options?.fetchImpl,
-      }).catch(() => cachedFxFallback),
-      Promise.all(
-        uniqueNonCryptoSymbols.map(async (symbol) => {
-          const data = await fetchInstrumentFundamentals(symbol, {
+      cacheOnly && cachedFxFallback
+        ? Promise.resolve(cachedFxFallback)
+        : fetchExchangeRateToSgd({
+            from: "USD",
             now,
             fetchImpl: options?.fetchImpl,
-          }).catch(() => null);
-          return [symbol, data] as const;
-        }),
-      ),
-      Promise.all(
-        joinedRows.map(async (row) => {
-          if (
-            !row.pi.paperEntryDate ||
-            !row.pi.paperAmount ||
-            !row.pi.paperShares
-          ) {
-            return null;
-          }
-          return computeBenchmarkComparisonCached({
-            amount: row.pi.paperAmount,
-            entryDate: row.pi.paperEntryDate,
-            benchmarkSymbol: defaultBenchmark,
-            now,
-            fetchImpl: options?.fetchImpl,
-            entryCache,
-            currentCache,
-          });
-        }),
-      ),
+          }).catch(() => cachedFxFallback),
+      cacheOnly
+        ? Promise.resolve([] as Array<readonly [string, null]>)
+        : Promise.all(
+            uniqueNonCryptoSymbols.map(async (symbol) => {
+              const data = await fetchInstrumentFundamentals(symbol, {
+                now,
+                fetchImpl: options?.fetchImpl,
+              }).catch(() => null);
+              return [symbol, data] as const;
+            }),
+          ),
+      cacheOnly
+        ? Promise.resolve(joinedRows.map(() => null))
+        : Promise.all(
+            joinedRows.map(async (row) => {
+              if (
+                !row.pi.paperEntryDate ||
+                !row.pi.paperAmount ||
+                !row.pi.paperShares
+              ) {
+                return null;
+              }
+              return computeBenchmarkComparisonCached({
+                amount: row.pi.paperAmount,
+                entryDate: row.pi.paperEntryDate,
+                benchmarkSymbol: defaultBenchmark,
+                now,
+                fetchImpl: options?.fetchImpl,
+                entryCache,
+                currentCache,
+              });
+            }),
+          ),
     ]);
 
   const fundamentalsBySymbol = new Map(fundamentalsEntries);

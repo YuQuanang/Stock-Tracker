@@ -1,7 +1,30 @@
+"use client";
+
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { WatchlistView } from "@/components/watchlist/watchlist-view";
+import { useInstantCachedSnapshot } from "@/lib/client/snapshot-cache";
+import type { WatchlistPageSnapshot } from "@/lib/services/watchlist";
 
 export default function WatchlistLoading() {
+  const cached = useInstantCachedSnapshot<WatchlistPageSnapshot>("watchlist");
+  if (cached) {
+    return (
+      <WatchlistView
+        portfolios={cached.portfolios}
+        positions={cached.positions}
+        items={cached.items}
+        initialQuotes={cached.initialQuotes}
+        initialFxUsdToSgd={cached.initialFxUsdToSgd}
+        initialMarket={cached.initialMarket}
+        baseCurrency={cached.baseCurrency}
+        defaultBenchmark={cached.defaultBenchmark}
+        hydrateLiveOnMount={false}
+        isLoadingPreview
+      />
+    );
+  }
+
   return (
     <div className="space-y-6" aria-busy="true" aria-label="Loading watchlist">
       <div className="flex flex-wrap items-center justify-between gap-4">

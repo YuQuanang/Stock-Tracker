@@ -12,6 +12,7 @@ import { useState, type FormEvent } from "react";
 import type { Portfolio } from "@/db/schema";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
+import { invalidateClientCaches } from "@/lib/client/snapshot-cache";
 
 interface WatchlistManageSheetProps {
   isOpen: boolean;
@@ -102,6 +103,7 @@ function WatchlistManageForm({
         return;
       }
 
+      invalidateClientCaches({ keys: ["watchlist"], syncWidget: false });
       onCreated(data.portfolio.id);
       onClose();
     } catch {
@@ -136,6 +138,7 @@ function WatchlistManageForm({
         return;
       }
 
+      invalidateClientCaches({ keys: ["watchlist"], syncWidget: false });
       onUpdated();
       onClose();
     } catch {
@@ -161,6 +164,7 @@ function WatchlistManageForm({
         return;
       }
 
+      invalidateClientCaches({ keys: ["watchlist"], syncWidget: false });
       onDeleted(activeWatchlist.id);
       onClose();
     } catch {

@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
+import { invalidateClientCaches } from "@/lib/client/snapshot-cache";
 import type { SgxTickerTransition } from "@/lib/market-data/sgx-transitions";
 
 export interface TickerMigrationTarget {
@@ -62,6 +63,7 @@ export function TickerMigrationSheet({
 
       const nextSymbol =
         data?.instrument?.symbol ?? target.transition.newSymbol;
+      invalidateClientCaches();
       onMigrated(nextSymbol);
     } catch {
       setError("Network error updating ticker symbol.");

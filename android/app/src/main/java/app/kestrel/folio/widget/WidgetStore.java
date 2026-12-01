@@ -23,6 +23,7 @@ public final class WidgetStore {
     private static final String KEY_WIDGET_TOKEN = "widget_token";
     private static final String KEY_GAIN_SCHEME = "gain_scheme";
     private static final String KEY_PORTFOLIOS_JSON = "portfolios_json";
+    private static final String KEY_ALL_SNAPSHOTS_JSON = "all_snapshots_json";
     private static final String KEY_PENDING_ROUTE = "pending_route";
 
     public static final String MODE_TOTAL = "total";
@@ -90,7 +91,12 @@ public final class WidgetStore {
     }
 
     public static void clearCredentials(Context context) {
-        prefs(context).edit().remove(KEY_WIDGET_TOKEN).apply();
+        prefs(context)
+            .edit()
+            .remove(KEY_WIDGET_TOKEN)
+            .remove(KEY_ALL_SNAPSHOTS_JSON)
+            .remove(KEY_PORTFOLIOS_JSON)
+            .apply();
     }
 
     public static String getWidgetToken(Context context) {
@@ -161,17 +167,56 @@ public final class WidgetStore {
         return prefs(context).getString("widget_" + appWidgetId + "_portfolio_name", "");
     }
 
-    public static void setWidgetPortfolio(
+    /**
+     * Switches a widget's selected portfolio and immediately hydrates its local
+     * snapshot from the pre-cached `snapshotsByPortfolio` bundle (`0ms` offline)
+     * whenever available.
+     *
+     * @return `true` if a pre-valued snapshot for `portfolioId` was applied
+     *         immediately from local cache; `false` if a network fetch is needed.
+     */
+    public static boolean setWidgetPortfolio(
         Context context,
         int appWidgetId,
         String portfolioId,
         String portfolioName
     ) {
-        prefs(context)
-            .edit()
-            .putString("widget_" + appWidgetId + "_portfolio_id", portfolioId)
-            .putString("widget_" + appWidgetId + "_portfolio_name", portfolioName)
-            .apply();
+        SharedPreferences sp = prefs(context);
+        SharedPreferences.Editor editor = sp.edit();
+        editor.putString("widget_" + appWidgetId + "_portfolio_id", portfolioId);
+        editor.putString("widget_" + appWidgetId + "_portfolio_name", portfolioName);
+
+        boolean hydrated = false;
+        String allSnapshotsRaw = sp.getString(KEY_ALL_SNAPSHOTS_JSON, null);
+        if (allSnapshotsRaw != null && portfolioId != null && !portfolioId.isEmpty()) {
+            try {
+                JSONObject map = new JSONObject(allSnapshotsRaw);
+                JSONObject scoped = map.optJSONObject(portfolioId);
+                if (scoped != null) {
+                    JSONObject merged = new JSONObject(scoped.toString());
+                    String portfoliosRaw = sp.getString(KEY_PORTFOLIOS_JSON, null);
+                    if (portfoliosRaw != null) {
+                        merged.put("portfolios", new JSONArray(portfoliosRaw));
+                    }
+                    editor.putString("widget_" + appWidgetId + "_snapshot", merged.toString());
+                    editor.putString(
+                        "widget_" + appWidgetId + "_hash",
+                        merged.optString("contentHash", "")
+                    );
+                    hydrated = true;
+                }
+            } catch (Exception ignored) {
+                // Fall back to clearing old snapshot below
+            }
+        }
+
+        if (!hydrated) {
+            editor.remove("widget_" + appWidgetId + "_snapshot");
+            editor.remove("widget_" + appWidgetId + "_hash");
+        }
+
+        editor.apply();
+        return hydrated;
     }
 
     public static String getChangeMode(Context context, int appWidgetId) {
@@ -247,7 +292,18 @@ public final class WidgetStore {
         JSONObject payload
     ) {
         SharedPreferences.Editor editor = prefs(context).edit();
-        editor.putString("widget_" + appWidgetId + "_snapshot", payload.toString());
+
+        // Keep each widget's own snapshot slim: the multi-portfolio bundle is
+        // stored once in KEY_ALL_SNAPSHOTS_JSON and shared by every widget.
+        String slimSnapshot;
+        try {
+            JSONObject slim = new JSONObject(payload.toString());
+            slim.remove("snapshotsByPortfolio");
+            slimSnapshot = slim.toString();
+        } catch (Exception ex) {
+            slimSnapshot = payload.toString();
+        }
+        editor.putString("widget_" + appWidgetId + "_snapshot", slimSnapshot);
         editor.putString(
             "widget_" + appWidgetId + "_hash",
             payload.optString("contentHash", "")
@@ -268,6 +324,27 @@ public final class WidgetStore {
         JSONArray portfolios = payload.optJSONArray("portfolios");
         if (portfolios != null && portfolios.length() > 0) {
             editor.putString(KEY_PORTFOLIOS_JSON, portfolios.toString());
+        }
+
+        JSONObject allSnapshots = payload.optJSONObject("snapshotsByPortfolio");
+        if (allSnapshots != null && allSnapshots.length() > 0) {
+            editor.putString(KEY_ALL_SNAPSHOTS_JSON, allSnapshots.toString());
+        }
+        editor.apply();
+    }
+
+    public static void saveMultiPortfolioBundle(Context context, JSONObject payload) {
+        if (payload == null) {
+            return;
+        }
+        SharedPreferences.Editor editor = prefs(context).edit();
+        JSONArray portfolios = payload.optJSONArray("portfolios");
+        if (portfolios != null && portfolios.length() > 0) {
+            editor.putString(KEY_PORTFOLIOS_JSON, portfolios.toString());
+        }
+        JSONObject allSnapshots = payload.optJSONObject("snapshotsByPortfolio");
+        if (allSnapshots != null && allSnapshots.length() > 0) {
+            editor.putString(KEY_ALL_SNAPSHOTS_JSON, allSnapshots.toString());
         }
         editor.apply();
     }

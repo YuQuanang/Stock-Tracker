@@ -12,6 +12,7 @@ import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { GainBadge } from "@/components/ui/gain-badge";
 import { Sheet } from "@/components/ui/sheet";
+import { invalidateClientCaches } from "@/lib/client/snapshot-cache";
 import { formatMoney, formatPercent, formatQuantity } from "@/lib/format";
 import type { PaperSimulationPreview } from "@/lib/services/watchlist";
 import { formatSymbolForDisplay } from "@/lib/transactions/form-logic";
@@ -191,6 +192,7 @@ function SimulateAlertsForm({
         return;
       }
 
+      invalidateClientCaches({ keys: ["watchlist"], syncWidget: false });
       onSaved();
       onClose();
     } catch {

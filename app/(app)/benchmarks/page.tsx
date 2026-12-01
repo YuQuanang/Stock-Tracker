@@ -15,6 +15,7 @@ export default async function BenchmarksPage() {
     includeFundamentals: false,
     cacheOnly: true,
   });
+  const renderedAt = new Date().toISOString();
 
   return (
     <>
@@ -25,6 +26,7 @@ export default async function BenchmarksPage() {
       <BenchmarksView
         initialSnapshot={initialSnapshot}
         hydrateLiveOnMount={!initialSnapshot.accountHasNoTransactions}
+        renderedAt={renderedAt}
       />
     </>
   );

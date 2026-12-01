@@ -205,4 +205,61 @@ describe("Widget Portfolio Valuation & Formatting Service", () => {
     expect(t1.holdings).toHaveLength(2);
     expect(t1.contentHash).toBe(t2.contentHash);
   });
+
+  it("orders holdings by Total P&L amount descending by default and exposes SGD sort amounts", () => {
+    const payload = buildWidgetPortfolioPayload({
+      requestedPortfolioId: "all",
+      portfolios,
+      defaultPortfolioId: "all",
+      buckets,
+      quotesBySymbol,
+      fxUsdToSgd: "1.30",
+      baseCurrency: "SGD",
+      now: new Date("2026-12-01T05:30:00.000Z"),
+    });
+
+    // DBS: 100 * 44 = 4,400 vs cost 3,500 -> +900 SGD; AAPL: 3,250 vs 2,600 -> +650 SGD
+    expect(payload.holdings.map((h) => h.symbol)).toEqual(["D05.SI", "AAPL"]);
+    expect(payload.holdings[0].totalAbsSort).toBeCloseTo(900, 6);
+    expect(payload.holdings[1].totalAbsSort).toBeCloseTo(650, 6);
+    // Daily amounts in SGD: AAPL +65, DBS -50
+    expect(payload.holdings[1].dailyAbsSort).toBeCloseTo(65, 6);
+    expect(payload.holdings[0].dailyAbsSort).toBeCloseTo(-50, 6);
+
+    const totals = payload.holdings.map((h) => h.totalAbsSort ?? Number.NEGATIVE_INFINITY);
+    expect([...totals].sort((a, b) => b - a)).toEqual(totals);
+  });
+
+  it("pre-computes a scoped snapshot for All Portfolios and every holdings portfolio", () => {
+    const payload = buildWidgetPortfolioPayload({
+      requestedPortfolioId: "p-main",
+      portfolios,
+      defaultPortfolioId: "p-main",
+      buckets,
+      quotesBySymbol,
+      fxUsdToSgd: "1.30",
+      baseCurrency: "SGD",
+      now: new Date("2026-12-01T05:30:00.000Z"),
+    });
+
+    expect(Object.keys(payload.snapshotsByPortfolio).sort()).toEqual([
+      "all",
+      "p-main",
+      "p-sg",
+    ]);
+    expect(payload.snapshotsByPortfolio["all"].holdings).toHaveLength(2);
+    expect(payload.snapshotsByPortfolio["p-main"].holdings.map((h) => h.symbol)).toEqual([
+      "AAPL",
+    ]);
+    expect(payload.snapshotsByPortfolio["p-sg"].holdings.map((h) => h.symbol)).toEqual([
+      "D05.SI",
+    ]);
+    expect(payload.snapshotsByPortfolio["p-main"].summary.totalValueFormatted).toBe(
+      payload.summary.totalValueFormatted,
+    );
+    expect(payload.snapshotsByPortfolio["p-sg"].selectedPortfolio).toEqual({
+      id: "p-sg",
+      name: "SG Stocks",
+    });
+  });
 });

@@ -43,11 +43,18 @@ import type {
 } from "@/lib/services/analytics";
 import { searchStocksClient } from "@/lib/transactions/client-market-api";
 import { formatSymbolForDisplay } from "@/lib/transactions/form-logic";
+import {
+  getCachedEnvelopeSync,
+  readCachedSnapshotAsync,
+  saveCachedSnapshot,
+} from "@/lib/client/snapshot-cache";
 
 interface BenchmarksViewProps {
   initialSnapshot: PortfolioAnalyticsSnapshot;
   /** When true, the cached server snapshot is refreshed with live data after mount. */
   hydrateLiveOnMount?: boolean;
+  renderedAt?: string;
+  isLoadingPreview?: boolean;
 }
 
 type ViewTab = "same-cash-flows" | "period-table";
@@ -87,6 +94,8 @@ function periodMetricCellClass(isLast: boolean): string {
 export function BenchmarksView({
   initialSnapshot,
   hydrateLiveOnMount = false,
+  renderedAt,
+  isLoadingPreview = false,
 }: BenchmarksViewProps) {
   const [snapshot, setSnapshot] =
     useState<PortfolioAnalyticsSnapshot>(initialSnapshot);
@@ -120,11 +129,15 @@ export function BenchmarksView({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const requestSeqRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
+  const prevInitialSnapshotRef = useRef(initialSnapshot);
   const snapshotCacheRef = useRef<Map<string, PortfolioAnalyticsSnapshot>>(
     new Map(),
   );
 
   useEffect(() => {
+    if (isLoadingPreview) {
+      return;
+    }
     const presetSymbols = PRESET_BENCHMARKS.map((p) => p.symbol);
     const loadedSymbols = Object.keys(initialSnapshot.benchmarks);
     const keySymbols = [
@@ -136,7 +149,48 @@ export function BenchmarksView({
       `${initialSnapshot.scope.portfolioFilterId}::${initialSnapshot.scope.currency}::${keySymbols}`,
       initialSnapshot,
     );
-  }, [initialSnapshot]);
+
+    const renderedAtMs = renderedAt ? Date.parse(renderedAt) : 0;
+    const isFreshPropUpdate = prevInitialSnapshotRef.current !== initialSnapshot;
+    prevInitialSnapshotRef.current = initialSnapshot;
+
+    if (isFreshPropUpdate) {
+      saveCachedSnapshot("benchmarks", initialSnapshot, renderedAtMs || Date.now());
+      queueMicrotask(() => {
+        setSnapshot(initialSnapshot);
+      });
+      return;
+    }
+
+    let cancelled = false;
+    void readCachedSnapshotAsync<PortfolioAnalyticsSnapshot>("benchmarks").then(
+      (cachedEnv) => {
+        if (cancelled) {
+          return;
+        }
+        if (
+          cachedEnv &&
+          !cachedEnv.dirty &&
+          renderedAtMs > 0 &&
+          cachedEnv.savedAtMs > renderedAtMs + 1_000
+        ) {
+          setSnapshot(cachedEnv.data);
+          setSelectedPortfolioId(cachedEnv.data.scope.portfolioFilterId);
+          setSelectedCurrency(cachedEnv.data.scope.currency);
+        } else {
+          saveCachedSnapshot(
+            "benchmarks",
+            initialSnapshot,
+            renderedAtMs > 0 ? renderedAtMs : Date.now(),
+          );
+        }
+      },
+    );
+
+    return () => {
+      cancelled = true;
+    };
+  }, [initialSnapshot, isLoadingPreview, renderedAt]);
 
   useEffect(() => {
     return () => {
@@ -147,9 +201,25 @@ export function BenchmarksView({
   // The server renders from cached data for instant paint; fetch live data once
   // in the background unless the user has already changed the scope.
   useEffect(() => {
-    if (!hydrateLiveOnMount) {
+    if (isLoadingPreview) {
       return;
     }
+    const renderedAtMs = renderedAt ? Date.parse(renderedAt) : 0;
+    const isStaleHtml =
+      renderedAtMs > 0 && Date.now() - renderedAtMs > 5_000;
+    const isCacheDirty = Boolean(getCachedEnvelopeSync("benchmarks")?.dirty);
+
+    if (!hydrateLiveOnMount && !isStaleHtml && !isCacheDirty) {
+      return;
+    }
+    if (
+      initialSnapshot.accountHasNoTransactions &&
+      !isStaleHtml &&
+      !isCacheDirty
+    ) {
+      return;
+    }
+
     const controller = new AbortController();
     const seqAtStart = requestSeqRef.current;
     const qs = new URLSearchParams({
@@ -166,6 +236,7 @@ export function BenchmarksView({
         if (!fresh || requestSeqRef.current !== seqAtStart) {
           return;
         }
+        saveCachedSnapshot("benchmarks", fresh);
         setSnapshot(fresh);
       })
       .catch(() => {
@@ -176,6 +247,9 @@ export function BenchmarksView({
     };
   }, [
     hydrateLiveOnMount,
+    isLoadingPreview,
+    renderedAt,
+    initialSnapshot.accountHasNoTransactions,
     initialSnapshot.scope.portfolioFilterId,
     initialSnapshot.scope.currency,
   ]);

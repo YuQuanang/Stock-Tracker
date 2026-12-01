@@ -27,6 +27,7 @@ import {
   isNativeMobileApp,
 } from "@/lib/client/download-file";
 import { writeRejectedRowsCsv } from "@/lib/csv/msp-writer";
+import { invalidateClientCaches } from "@/lib/client/snapshot-cache";
 import type {
   CsvCommitResult,
   CsvImportLogEntry,
@@ -269,6 +270,7 @@ export function ImportExportView({
       setPreview(null);
       setSelectedFilename(null);
       setSelectedCsvText(null);
+      invalidateClientCaches();
       router.refresh();
     } catch {
       setErrorMessage(
@@ -311,6 +313,7 @@ export function ImportExportView({
       setConfirmUndoId(null);
       setCommitResult(null);
       setUndoFeedback("Import undone cleanly. All records from that batch were removed.");
+      invalidateClientCaches();
       router.refresh();
     } catch {
       setErrorMessage("Network error while undoing import.");

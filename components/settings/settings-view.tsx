@@ -33,6 +33,7 @@ import {
   type ThemePreference,
 } from "@/lib/theme";
 import type { UpdateSettingsPatch } from "@/lib/services/settings";
+import { invalidateClientCaches } from "@/lib/client/snapshot-cache";
 import { formatSymbolForDisplay } from "@/lib/transactions/form-logic";
 
 interface SettingsViewProps {
@@ -199,6 +200,7 @@ export function SettingsView({
         statusTimerRef.current = setTimeout(() => {
           setSaveStatus(null);
         }, 2800);
+        invalidateClientCaches();
         router.refresh();
       }
     } catch (error) {
@@ -250,6 +252,7 @@ export function SettingsView({
         throw new Error(body?.error ?? "Unable to delete portfolio data.");
       }
       applyDomPreferences("system", "green-up");
+      invalidateClientCaches();
       setDeleteDialogOpen(false);
       router.push("/dashboard");
       router.refresh();

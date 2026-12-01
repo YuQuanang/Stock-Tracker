@@ -5,6 +5,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import type { Portfolio } from "@/db/schema";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
+import { invalidateClientCaches } from "@/lib/client/snapshot-cache";
 import { formatMoney, formatQuantity } from "@/lib/format";
 import { formatSymbolForDisplay } from "@/lib/transactions/form-logic";
 
@@ -239,6 +240,7 @@ function EditHoldingForm({
         return;
       }
 
+      invalidateClientCaches();
       onSaved();
       onClose();
     } catch {

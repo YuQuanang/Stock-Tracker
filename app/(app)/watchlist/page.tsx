@@ -7,7 +7,8 @@ export const metadata: Metadata = { title: "Watchlist" };
 
 export default async function WatchlistPage() {
   await connection();
-  const snapshot = await getWatchlistPageSnapshot();
+  const snapshot = await getWatchlistPageSnapshot({ cacheOnly: true });
+  const renderedAt = new Date().toISOString();
 
   return (
     <WatchlistView
@@ -19,6 +20,8 @@ export default async function WatchlistPage() {
       initialMarket={snapshot.initialMarket}
       baseCurrency={snapshot.baseCurrency}
       defaultBenchmark={snapshot.defaultBenchmark}
+      hydrateLiveOnMount={snapshot.items.length > 0}
+      renderedAt={renderedAt}
     />
   );
 }

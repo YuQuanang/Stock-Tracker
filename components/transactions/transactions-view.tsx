@@ -23,6 +23,7 @@ import { ButtonLink } from "@/components/ui/button-link";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { invalidateClientCaches } from "@/lib/client/snapshot-cache";
 import { formatMoney, formatQuantity } from "@/lib/format";
 import type {
   EnrichedCorporateAction,
@@ -150,6 +151,7 @@ export function TransactionsView({
       return;
     }
 
+    invalidateClientCaches();
     router.refresh();
   }
 
@@ -192,6 +194,7 @@ export function TransactionsView({
           "Could not reach historical FX providers right now. Check your connection and try again.",
         );
       }
+      invalidateClientCaches();
       router.refresh();
     } catch {
       setRecalcSgdMessage(

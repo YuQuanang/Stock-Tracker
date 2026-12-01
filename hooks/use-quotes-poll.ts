@@ -52,6 +52,11 @@ export interface UseQuotesPollResult {
   retrySymbols: (
     targetSymbols: readonly string[],
   ) => Promise<Record<string, ResolvedInstrumentQuote> | null>;
+  mergeQuotes: (
+    nextQuotes: Record<string, ResolvedInstrumentQuote>,
+    nextFx?: ExchangeRateSnapshot | null,
+    nextMarket?: CombinedMarketOverview,
+  ) => void;
 }
 
 const CLOSED_FOCUS_REFRESH_AGE_MS = 5 * 60 * 1000; // 5 minutes
@@ -339,6 +344,26 @@ export function useQuotesPoll(
     [includeSparklines],
   );
 
+  const mergeQuotes = useCallback(
+    (
+      nextQuotes: Record<string, ResolvedInstrumentQuote>,
+      nextFx?: ExchangeRateSnapshot | null,
+      nextMarket?: CombinedMarketOverview,
+    ) => {
+      if (Object.keys(nextQuotes).length > 0) {
+        hasLoadedOnceRef.current = true;
+        setQuotes((prev) => ({ ...prev, ...nextQuotes }));
+      }
+      if (nextFx) {
+        setFxUsdToSgd(nextFx);
+      }
+      if (nextMarket) {
+        setMarket(nextMarket);
+      }
+    },
+    [],
+  );
+
   return {
     quotes,
     fxUsdToSgd,
@@ -350,5 +375,6 @@ export function useQuotesPoll(
     lastUpdatedAt,
     refreshNow: fetchBatch,
     retrySymbols,
+    mergeQuotes,
   };
 }

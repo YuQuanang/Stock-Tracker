@@ -4,6 +4,7 @@ import { Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
+import { invalidateClientCaches } from "@/lib/client/snapshot-cache";
 import type { EnrichedCorporateAction } from "@/lib/services/ledger";
 
 interface CorporateActionsSheetProps {
@@ -56,6 +57,7 @@ export function CorporateActionsSheet({
       }
 
       setSymbol("");
+      invalidateClientCaches();
       onChanged();
     } catch {
       setErrorMessage("Could not reach the server.");
@@ -79,6 +81,7 @@ export function CorporateActionsSheet({
       );
       return;
     }
+    invalidateClientCaches();
     onChanged();
   }
 

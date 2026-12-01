@@ -1,7 +1,36 @@
+"use client";
+
+import { HoldingsView } from "@/components/holdings/holdings-view";
 import { Card } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useInstantCachedSnapshot } from "@/lib/client/snapshot-cache";
+import type { HoldingsPageSnapshot } from "@/lib/services/holdings";
 
 export default function HoldingsLoading() {
+  const cached = useInstantCachedSnapshot<HoldingsPageSnapshot>("holdings");
+  if (cached) {
+    return (
+      <>
+        <PageHeader
+          title="Holdings"
+          subtitle="Open and closed FIFO positions in native currency and SGD."
+        />
+        <HoldingsView
+          portfolios={cached.portfolios}
+          defaultPortfolioId={cached.defaultPortfolioId}
+          initialHoldingsSort={cached.holdingsSort}
+          buckets={cached.buckets}
+          initialQuotes={cached.initialQuotes}
+          initialFxUsdToSgd={cached.initialFxUsdToSgd}
+          initialMarket={cached.initialMarket}
+          baseCurrency={cached.baseCurrency}
+          isLoadingPreview
+        />
+      </>
+    );
+  }
+
   return (
     <div className="space-y-6" aria-busy="true" aria-label="Loading holdings">
       <div className="flex flex-wrap items-center justify-between gap-4">

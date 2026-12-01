@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.RemoteViews;
@@ -109,7 +110,7 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
             WidgetStore.toggleChangeMode(context, appWidgetId);
             AppWidgetManager mgr = AppWidgetManager.getInstance(context);
             renderWidget(context, mgr, appWidgetId);
-            mgr.notifyAppWidgetViewDataChanged(appWidgetId, R.id.widget_holdings_list);
+            notifyLegacyListChangedIfNeeded(mgr, appWidgetId);
             return;
         }
 
@@ -118,7 +119,7 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
             WidgetStore.cycleSortColumn(context, appWidgetId, "value");
             AppWidgetManager mgr = AppWidgetManager.getInstance(context);
             renderWidget(context, mgr, appWidgetId);
-            mgr.notifyAppWidgetViewDataChanged(appWidgetId, R.id.widget_holdings_list);
+            notifyLegacyListChangedIfNeeded(mgr, appWidgetId);
             return;
         }
 
@@ -127,7 +128,7 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
             WidgetStore.cycleSortColumn(context, appWidgetId, "shares");
             AppWidgetManager mgr = AppWidgetManager.getInstance(context);
             renderWidget(context, mgr, appWidgetId);
-            mgr.notifyAppWidgetViewDataChanged(appWidgetId, R.id.widget_holdings_list);
+            notifyLegacyListChangedIfNeeded(mgr, appWidgetId);
             return;
         }
 
@@ -149,6 +150,15 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
         }
     }
 
+    public static void notifyLegacyListChangedIfNeeded(
+        AppWidgetManager mgr,
+        int appWidgetId
+    ) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            mgr.notifyAppWidgetViewDataChanged(appWidgetId, R.id.widget_holdings_list);
+        }
+    }
+
     public static void renderAllWidgets(
         Context context,
         boolean notifyListChanged
@@ -163,7 +173,7 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
         for (int id : ids) {
             renderWidget(context, mgr, id);
             if (notifyListChanged) {
-                mgr.notifyAppWidgetViewDataChanged(id, R.id.widget_holdings_list);
+                notifyLegacyListChangedIfNeeded(mgr, id);
             }
         }
     }
@@ -216,6 +226,7 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
         );
 
         boolean hasHoldings = false;
+        JSONArray parsedHoldings = null;
 
         if (rawSnapshot != null && !rawSnapshot.isEmpty()) {
             try {
@@ -292,6 +303,7 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
                 }
 
                 JSONArray holdings = root.optJSONArray("holdings");
+                parsedHoldings = holdings;
                 hasHoldings = holdings != null && holdings.length() > 0;
                 if (!hasHoldings) {
                     views.setTextViewText(
@@ -349,13 +361,14 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
         );
         views.setOnClickPendingIntent(R.id.widget_portfolio_selector, configPi);
 
-        // 2. Manual Refresh Button (`↻`)
+        // 2. Manual Refresh Button (`↻`) — foreground broadcast for < 10ms dispatch
         Intent refreshIntent = new Intent(context, PortfolioWidgetProvider.class);
         refreshIntent.setAction(ACTION_MANUAL_REFRESH);
         refreshIntent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId);
         refreshIntent.setData(
             Uri.parse("kestrel://widget/refresh/" + appWidgetId)
         );
+        refreshIntent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
         PendingIntent refreshPi = PendingIntent.getBroadcast(
             context,
             appWidgetId * 10 + 2,
@@ -364,13 +377,14 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
         );
         views.setOnClickPendingIntent(R.id.widget_refresh_btn, refreshPi);
 
-        // 3. Column 4 Toggle (`TOTAL ⇄` <-> `DAILY ⇄`)
+        // 3. Column 4 Toggle (`TOTAL ⇄` <-> `DAILY ⇄`) — foreground broadcast
         Intent toggleIntent = new Intent(context, PortfolioWidgetProvider.class);
         toggleIntent.setAction(ACTION_TOGGLE_CHANGE_MODE);
         toggleIntent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId);
         toggleIntent.setData(
             Uri.parse("kestrel://widget/toggle/" + appWidgetId)
         );
+        toggleIntent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
         PendingIntent togglePi = PendingIntent.getBroadcast(
             context,
             appWidgetId * 10 + 3,
@@ -386,6 +400,7 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
         sortValueIntent.setData(
             Uri.parse("kestrel://widget/sort-value/" + appWidgetId)
         );
+        sortValueIntent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
         PendingIntent sortValuePi = PendingIntent.getBroadcast(
             context,
             appWidgetId * 10 + 6,
@@ -401,6 +416,7 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
         sortSharesIntent.setData(
             Uri.parse("kestrel://widget/sort-shares/" + appWidgetId)
         );
+        sortSharesIntent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
         PendingIntent sortSharesPi = PendingIntent.getBroadcast(
             context,
             appWidgetId * 10 + 7,
@@ -428,13 +444,25 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
         views.setOnClickPendingIntent(R.id.widget_summary_tap_area, openHoldingsPi);
         views.setOnClickPendingIntent(R.id.widget_empty_state, openHoldingsPi);
 
-        // 5. Scrollable ListView Adapter + Explicit Mutable Row Click Template
-        Intent serviceIntent = new Intent(context, HoldingsWidgetService.class);
-        serviceIntent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId);
-        serviceIntent.setData(
-            Uri.parse(serviceIntent.toUri(Intent.URI_INTENT_SCHEME))
-        );
-        views.setRemoteAdapter(R.id.widget_holdings_list, serviceIntent);
+        // 5. Atomic < 16ms Collection Adapter (API 31+) with Service fallback (< API 31)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            RemoteViews.RemoteCollectionItems collectionItems =
+                WidgetRowBinder.buildRemoteCollectionItems(
+                    context.getPackageName(),
+                    parsedHoldings,
+                    sortMode,
+                    changeMode,
+                    gainScheme
+                );
+            views.setRemoteAdapter(R.id.widget_holdings_list, collectionItems);
+        } else {
+            Intent serviceIntent = new Intent(context, HoldingsWidgetService.class);
+            serviceIntent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId);
+            serviceIntent.setData(
+                Uri.parse(serviceIntent.toUri(Intent.URI_INTENT_SCHEME))
+            );
+            views.setRemoteAdapter(R.id.widget_holdings_list, serviceIntent);
+        }
         views.setEmptyView(R.id.widget_holdings_list, R.id.widget_empty_state);
 
         Intent rowTemplateIntent = new Intent(context, MainActivity.class);

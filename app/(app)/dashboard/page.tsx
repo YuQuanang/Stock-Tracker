@@ -15,10 +15,13 @@ export default async function DashboardPage() {
     cacheOnly: true,
   });
 
+  const renderedAt = new Date().toISOString();
+
   return (
     <DashboardView
       initialSnapshot={initialSnapshot}
       hydrateLiveOnMount={!initialSnapshot.accountHasNoTransactions}
+      renderedAt={renderedAt}
     />
   );
 }

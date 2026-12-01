@@ -1,7 +1,23 @@
+"use client";
+
+import { DashboardView } from "@/components/dashboard/dashboard-view";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useInstantCachedSnapshot } from "@/lib/client/snapshot-cache";
+import type { PortfolioAnalyticsSnapshot } from "@/lib/services/analytics";
 
 export default function DashboardLoading() {
+  const cached = useInstantCachedSnapshot<PortfolioAnalyticsSnapshot>("dashboard");
+  if (cached) {
+    return (
+      <DashboardView
+        initialSnapshot={cached}
+        hydrateLiveOnMount={false}
+        isLoadingPreview
+      />
+    );
+  }
+
   return (
     <div className="space-y-6" aria-busy="true" aria-label="Loading dashboard">
       {/* Hero Band Skeleton */}

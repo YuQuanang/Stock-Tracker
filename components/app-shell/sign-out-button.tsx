@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { LogOut } from "lucide-react";
 import { useState } from "react";
+import { clearAllClientCachesOnLogout } from "@/lib/client/snapshot-cache";
 
 interface SignOutButtonProps {
   /** When true, only the icon is shown (collapsed sidebar). */
@@ -17,10 +18,10 @@ export function SignOutButton({ iconOnly = false, className = "" }: SignOutButto
   async function handleSignOut(): Promise<void> {
     setIsSigningOut(true);
     try {
-      await fetch("/api/auth/logout", { method: "POST" });
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(new Event("kestrel:widget-logout"));
-      }
+      await Promise.allSettled([
+        fetch("/api/auth/logout", { method: "POST" }),
+        clearAllClientCachesOnLogout(),
+      ]);
     } finally {
       router.replace("/login");
       router.refresh();

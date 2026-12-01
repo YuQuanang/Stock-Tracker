@@ -54,6 +54,13 @@ import type { CombinedMarketOverview } from "@/lib/market-data/hours";
 import type { SymbolSearchMatch } from "@/lib/market-data/search";
 import { getSgxTickerTransition } from "@/lib/market-data/sgx-transitions";
 import type { LedgerPositionSummary } from "@/lib/services/ledger";
+import type { WatchlistPageSnapshot } from "@/lib/services/watchlist";
+import {
+  getCachedEnvelopeSync,
+  invalidateClientCaches,
+  readCachedSnapshotAsync,
+  saveCachedSnapshot,
+} from "@/lib/client/snapshot-cache";
 import {
   isAbortError,
   searchStocksClient,
@@ -85,6 +92,9 @@ interface WatchlistViewProps {
   initialMarket: CombinedMarketOverview;
   baseCurrency: "SGD" | "USD";
   defaultBenchmark: string;
+  hydrateLiveOnMount?: boolean;
+  renderedAt?: string;
+  isLoadingPreview?: boolean;
 }
 
 function parseSortableNumber(val: string | null): number | null {
@@ -271,16 +281,36 @@ function PaperSimBadge({
 }
 
 export function WatchlistView({
-  portfolios,
-  positions,
-  items,
+  portfolios: initialPortfolios,
+  positions: initialPositions,
+  items: initialItems,
   initialQuotes,
   initialFxUsdToSgd,
   initialMarket,
-  baseCurrency,
-  defaultBenchmark,
+  baseCurrency: initialBaseCurrency,
+  defaultBenchmark: initialDefaultBenchmark,
+  hydrateLiveOnMount = false,
+  renderedAt,
+  isLoadingPreview = false,
 }: WatchlistViewProps) {
   const router = useRouter();
+  const [portfolios, setPortfolios] = useState<Portfolio[]>(initialPortfolios);
+  const [positions, setPositions] =
+    useState<LedgerPositionSummary[]>(initialPositions);
+  const [items, setItems] = useState<SerializedWatchlistItem[]>(initialItems);
+  const [baseCurrency, setBaseCurrency] =
+    useState<"SGD" | "USD">(initialBaseCurrency);
+  const [defaultBenchmark, setDefaultBenchmark] = useState<string>(
+    initialDefaultBenchmark,
+  );
+  const [isRevalidatingSnapshot, setIsRevalidatingSnapshot] = useState(false);
+  const prevPropsRef = useRef({
+    portfolios: initialPortfolios,
+    positions: initialPositions,
+    items: initialItems,
+    baseCurrency: initialBaseCurrency,
+    defaultBenchmark: initialDefaultBenchmark,
+  });
 
   const watchlistPortfolios = useMemo(
     () => portfolios.filter((p) => p.type === "watchlist"),
@@ -415,18 +445,171 @@ export function WatchlistView({
   const {
     quotes,
     fxUsdToSgd,
+    market,
     isRefreshing,
     isRetrying,
     refreshNow,
     retrySymbols,
+    mergeQuotes,
   } = useQuotesPoll({
     symbols: trackedSymbols,
     includeSparklines: true,
-    enabled: trackedSymbols.length > 0,
+    enabled: !isLoadingPreview && trackedSymbols.length > 0,
+    skipInitialFetch: hydrateLiveOnMount || isLoadingPreview,
     initialQuotes,
     initialFxUsdToSgd,
     initialMarket,
   });
+
+  // Sync updated server props on router.refresh()
+  useEffect(() => {
+    if (isLoadingPreview) {
+      return;
+    }
+    const prev = prevPropsRef.current;
+    if (
+      prev.portfolios !== initialPortfolios ||
+      prev.positions !== initialPositions ||
+      prev.items !== initialItems ||
+      prev.baseCurrency !== initialBaseCurrency ||
+      prev.defaultBenchmark !== initialDefaultBenchmark
+    ) {
+      prevPropsRef.current = {
+        portfolios: initialPortfolios,
+        positions: initialPositions,
+        items: initialItems,
+        baseCurrency: initialBaseCurrency,
+        defaultBenchmark: initialDefaultBenchmark,
+      };
+      queueMicrotask(() => {
+        setPortfolios(initialPortfolios);
+        setPositions(initialPositions);
+        setItems(initialItems);
+        setBaseCurrency(initialBaseCurrency);
+        setDefaultBenchmark(initialDefaultBenchmark);
+        mergeQuotes(initialQuotes, initialFxUsdToSgd, initialMarket);
+      });
+    }
+  }, [
+    isLoadingPreview,
+    initialPortfolios,
+    initialPositions,
+    initialItems,
+    initialBaseCurrency,
+    initialDefaultBenchmark,
+    initialQuotes,
+    initialFxUsdToSgd,
+    initialMarket,
+    mergeQuotes,
+  ]);
+
+  // Persist current watchlist snapshot to SWR cache
+  useEffect(() => {
+    if (isLoadingPreview) {
+      return;
+    }
+    saveCachedSnapshot<WatchlistPageSnapshot>("watchlist", {
+      portfolios,
+      positions,
+      items,
+      initialQuotes: quotes,
+      initialFxUsdToSgd: fxUsdToSgd,
+      initialMarket: market,
+      baseCurrency,
+      defaultBenchmark,
+    });
+  }, [
+    isLoadingPreview,
+    portfolios,
+    positions,
+    items,
+    quotes,
+    fxUsdToSgd,
+    market,
+    baseCurrency,
+    defaultBenchmark,
+  ]);
+
+  // Hydrate live quotes, 52W ranges, and paper simulations in the background
+  useEffect(() => {
+    if (isLoadingPreview) {
+      return;
+    }
+    const renderedAtMs = renderedAt ? Date.parse(renderedAt) : 0;
+    const isStaleHtml = renderedAtMs > 0 && Date.now() - renderedAtMs > 5_000;
+    const isCacheDirty = Boolean(getCachedEnvelopeSync("watchlist")?.dirty);
+
+    if (!hydrateLiveOnMount && !isStaleHtml && !isCacheDirty) {
+      return;
+    }
+
+    let cancelled = false;
+    const controller = new AbortController();
+
+    void readCachedSnapshotAsync<WatchlistPageSnapshot>("watchlist").then(
+      (cachedEnv) => {
+        if (
+          !cancelled &&
+          cachedEnv &&
+          !cachedEnv.dirty &&
+          renderedAtMs > 0 &&
+          cachedEnv.savedAtMs > renderedAtMs + 1_000
+        ) {
+          setPortfolios(cachedEnv.data.portfolios);
+          setPositions(cachedEnv.data.positions);
+          setItems(cachedEnv.data.items);
+          mergeQuotes(
+            cachedEnv.data.initialQuotes,
+            cachedEnv.data.initialFxUsdToSgd,
+            cachedEnv.data.initialMarket,
+          );
+        }
+      },
+    );
+
+    queueMicrotask(() => {
+      if (!cancelled) {
+        setIsRevalidatingSnapshot(true);
+      }
+    });
+
+    void fetch("/api/watchlist/snapshot", {
+      signal: controller.signal,
+      cache: "no-store",
+    })
+      .then((res) =>
+        res.ok ? (res.json() as Promise<WatchlistPageSnapshot>) : null,
+      )
+      .then((fresh) => {
+        if (cancelled || !fresh) {
+          return;
+        }
+        setPortfolios(fresh.portfolios);
+        setPositions(fresh.positions);
+        setItems(fresh.items);
+        setBaseCurrency(fresh.baseCurrency);
+        setDefaultBenchmark(fresh.defaultBenchmark);
+        mergeQuotes(
+          fresh.initialQuotes,
+          fresh.initialFxUsdToSgd,
+          fresh.initialMarket,
+        );
+        saveCachedSnapshot("watchlist", fresh);
+      })
+      .catch(() => {
+        // Keep cached watchlist view if offline or aborted.
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsRevalidatingSnapshot(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [hydrateLiveOnMount, isLoadingPreview, renderedAt, mergeQuotes]);
 
   const itemCountByPortfolio = useMemo(() => {
     const counts = new Map<string, number>();
@@ -605,6 +788,7 @@ export function WatchlistView({
         });
         return;
       }
+      invalidateClientCaches({ keys: ["watchlist"], syncWidget: false });
       router.refresh();
     } catch {
       setActionError("Network error while reordering watchlist.");
@@ -666,6 +850,7 @@ export function WatchlistView({
         return;
       }
       setRemovingKey(null);
+      invalidateClientCaches({ keys: ["watchlist"], syncWidget: false });
       router.refresh();
     } catch {
       setActionError(
@@ -732,6 +917,7 @@ export function WatchlistView({
         return;
       }
       setRecentlyAddedSymbol(match.symbol);
+      invalidateClientCaches({ keys: ["watchlist"], syncWidget: false });
       router.refresh();
       window.setTimeout(() => {
         setRecentlyAddedSymbol((prev) =>
@@ -768,9 +954,19 @@ export function WatchlistView({
                   size={16}
                   strokeWidth={1.9}
                   aria-hidden="true"
-                  className={isRefreshing ? "animate-spin" : undefined}
+                  className={
+                    isRefreshing || isRevalidatingSnapshot
+                      ? "animate-spin"
+                      : undefined
+                  }
                 />
-                <span>{isRefreshing ? "Refreshing…" : "Refresh"}</span>
+                <span>
+                  {isRefreshing
+                    ? "Refreshing…"
+                    : isRevalidatingSnapshot
+                      ? "Syncing…"
+                      : "Refresh"}
+                </span>
               </Button>
             )}
             <Button

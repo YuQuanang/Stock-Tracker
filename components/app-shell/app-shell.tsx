@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
 import { CommandPalette } from "@/components/app-shell/command-palette";
@@ -23,10 +23,30 @@ import { fadeQuick } from "@/lib/motion";
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
   useVisibilityRefresh();
+
+  // Warm primary bottom-bar routes during idle time after initial paint so
+  // tab transitions never wait on cold JS chunk or route discovery.
+  useEffect(() => {
+    const primaryRoutes = [
+      "/dashboard",
+      "/holdings",
+      "/watchlist",
+      "/benchmarks",
+    ];
+    const timer = window.setTimeout(() => {
+      for (const route of primaryRoutes) {
+        if (route !== window.location.pathname) {
+          router.prefetch(route);
+        }
+      }
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [router]);
 
   // Snap cleanly to the top of the page on route navigation so top content is
   // always completely visible below the 48px mobile top bar.

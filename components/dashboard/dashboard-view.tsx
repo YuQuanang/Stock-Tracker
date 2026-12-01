@@ -38,6 +38,11 @@ import type { AnalyticsChartRange } from "@/lib/charts/theme";
 import { formatMoney, formatPercent } from "@/lib/format";
 import { fadeQuick, springSmooth } from "@/lib/motion";
 import { formatSymbolForDisplay } from "@/lib/transactions/form-logic";
+import {
+  getCachedEnvelopeSync,
+  readCachedSnapshotAsync,
+  saveCachedSnapshot,
+} from "@/lib/client/snapshot-cache";
 import type {
   MoverViewRow,
   PortfolioAnalyticsSnapshot,
@@ -46,6 +51,8 @@ import type {
 interface DashboardViewProps {
   initialSnapshot: PortfolioAnalyticsSnapshot;
   hydrateLiveOnMount?: boolean;
+  renderedAt?: string;
+  isLoadingPreview?: boolean;
 }
 
 const DEFAULT_MOVER_PREVIEW_COUNT = 2;
@@ -270,6 +277,8 @@ function MoverSummaryCard({
 export function DashboardView({
   initialSnapshot,
   hydrateLiveOnMount = false,
+  renderedAt,
+  isLoadingPreview = false,
 }: DashboardViewProps) {
   const [snapshot, setSnapshot] =
     useState<PortfolioAnalyticsSnapshot>(initialSnapshot);
@@ -283,6 +292,7 @@ export function DashboardView({
     initialSnapshot.scope.currency,
   );
   const [isLoadingScope, setIsLoadingScope] = useState(false);
+  const [isBackgroundSyncing, setIsBackgroundSyncing] = useState(false);
   const [scopeError, setScopeError] = useState<string | null>(null);
   const [isQualityExpanded, setIsQualityExpanded] = useState(false);
   const [isAllocationExpanded, setIsAllocationExpanded] = useState(false);
@@ -291,20 +301,120 @@ export function DashboardView({
   const requestSeqRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const didHydrateLiveRef = useRef(false);
+  const prevInitialSnapshotRef = useRef(initialSnapshot);
   const snapshotCacheRef = useRef<Map<string, PortfolioAnalyticsSnapshot>>(
     new Map(),
   );
 
-  useEffect(() => {
-    const key = `${initialSnapshot.scope.portfolioFilterId}::${initialSnapshot.scope.currency}`;
-    snapshotCacheRef.current.set(key, initialSnapshot);
-  }, [initialSnapshot]);
+  const openNonCryptoSymbols = snapshot.holdings
+    .filter(
+      (h) =>
+        h.isOpenPosition &&
+        !h.isDelisted &&
+        !h.priceNotFound &&
+        !snapshot.quotes[h.symbol]?.priceNotFound,
+    )
+    .map((h) => h.symbol);
+
+  const unpricedOpenHoldings = snapshot.holdings
+    .filter((h) => h.isOpenPosition && h.unitPrice === null)
+    .sort((a, b) => a.symbol.localeCompare(b.symbol));
+  const retryableNotFoundSymbols = unpricedOpenHoldings
+    .filter((h) => !h.isDelisted)
+    .map((h) => h.symbol);
+
+  const livePoll = useQuotesPoll({
+    symbols: openNonCryptoSymbols,
+    enabled:
+      !isLoadingPreview &&
+      !snapshot.accountHasNoTransactions &&
+      openNonCryptoSymbols.length > 0,
+    skipInitialFetch: hydrateLiveOnMount || isLoadingPreview,
+    initialQuotes: snapshot.quotes,
+    initialFxUsdToSgd: snapshot.fxUsdToSgd,
+    initialMarket: snapshot.market,
+  });
+  const mergeLiveQuotes = livePoll.mergeQuotes;
 
   useEffect(() => {
+    if (isLoadingPreview) {
+      return;
+    }
+    const key = `${initialSnapshot.scope.portfolioFilterId}::${initialSnapshot.scope.currency}`;
+    snapshotCacheRef.current.set(key, initialSnapshot);
+
+    const renderedAtMs = renderedAt ? Date.parse(renderedAt) : 0;
+    const isFreshPropUpdate = prevInitialSnapshotRef.current !== initialSnapshot;
+    prevInitialSnapshotRef.current = initialSnapshot;
+
+    if (isFreshPropUpdate) {
+      snapshotCacheRef.current.clear();
+      snapshotCacheRef.current.set(key, initialSnapshot);
+      saveCachedSnapshot("dashboard", initialSnapshot, renderedAtMs || Date.now());
+      queueMicrotask(() => {
+        setSnapshot(initialSnapshot);
+        setSelectedPortfolioId(initialSnapshot.scope.portfolioFilterId);
+        setSelectedCurrency(initialSnapshot.scope.currency);
+      });
+      return;
+    }
+
+    let cancelled = false;
+    void readCachedSnapshotAsync<PortfolioAnalyticsSnapshot>("dashboard").then(
+      (cachedEnv) => {
+        if (cancelled) {
+          return;
+        }
+        if (
+          cachedEnv &&
+          !cachedEnv.dirty &&
+          renderedAtMs > 0 &&
+          cachedEnv.savedAtMs > renderedAtMs + 1_000
+        ) {
+          setSnapshot(cachedEnv.data);
+          setSelectedPortfolioId(cachedEnv.data.scope.portfolioFilterId);
+          setSelectedCurrency(cachedEnv.data.scope.currency);
+          mergeLiveQuotes(
+            cachedEnv.data.quotes,
+            cachedEnv.data.fxUsdToSgd,
+            cachedEnv.data.market,
+          );
+        } else {
+          saveCachedSnapshot(
+            "dashboard",
+            initialSnapshot,
+            renderedAtMs > 0 ? renderedAtMs : Date.now(),
+          );
+        }
+      },
+    );
+
+    return () => {
+      cancelled = true;
+    };
+  }, [initialSnapshot, isLoadingPreview, renderedAt, mergeLiveQuotes]);
+
+  useEffect(() => {
+    if (isLoadingPreview || didHydrateLiveRef.current) {
+      return;
+    }
+
+    const renderedAtMs = renderedAt ? Date.parse(renderedAt) : 0;
+    const isStaleHtml =
+      renderedAtMs > 0 && Date.now() - renderedAtMs > 5_000;
+    const isCacheDirty = Boolean(getCachedEnvelopeSync("dashboard")?.dirty);
+
     if (
-      !hydrateLiveOnMount ||
-      didHydrateLiveRef.current ||
-      initialSnapshot.accountHasNoTransactions
+      !hydrateLiveOnMount &&
+      !isStaleHtml &&
+      !isCacheDirty
+    ) {
+      return;
+    }
+    if (
+      initialSnapshot.accountHasNoTransactions &&
+      !isStaleHtml &&
+      !isCacheDirty
     ) {
       return;
     }
@@ -312,6 +422,7 @@ export function DashboardView({
     const seq = ++requestSeqRef.current;
     const controller = new AbortController();
     abortRef.current = controller;
+    queueMicrotask(() => setIsBackgroundSyncing(true));
 
     const qs = new URLSearchParams({
       portfolioId: initialSnapshot.scope.portfolioFilterId,
@@ -336,10 +447,17 @@ export function DashboardView({
           `${fresh.scope.portfolioFilterId}::${fresh.scope.currency}`,
           fresh,
         );
+        saveCachedSnapshot("dashboard", fresh);
         setSnapshot(fresh);
+        mergeLiveQuotes(fresh.quotes, fresh.fxUsdToSgd, fresh.market);
       })
       .catch(() => {
-        // Keep the instant DB-cached SSR snapshot if offline or aborted.
+        // Keep the instant cached snapshot if offline or aborted.
+      })
+      .finally(() => {
+        if (seq === requestSeqRef.current) {
+          setIsBackgroundSyncing(false);
+        }
       });
 
     return () => {
@@ -347,9 +465,12 @@ export function DashboardView({
     };
   }, [
     hydrateLiveOnMount,
+    isLoadingPreview,
+    renderedAt,
     initialSnapshot.accountHasNoTransactions,
     initialSnapshot.scope.portfolioFilterId,
     initialSnapshot.scope.currency,
+    mergeLiveQuotes,
   ]);
 
   useEffect(() => {
@@ -357,32 +478,6 @@ export function DashboardView({
       abortRef.current?.abort();
     };
   }, []);
-
-  const openNonCryptoSymbols = snapshot.holdings
-    .filter(
-      (h) =>
-        h.isOpenPosition &&
-        !h.isDelisted &&
-        !h.priceNotFound &&
-        !snapshot.quotes[h.symbol]?.priceNotFound,
-    )
-    .map((h) => h.symbol);
-
-  const unpricedOpenHoldings = snapshot.holdings
-    .filter((h) => h.isOpenPosition && h.unitPrice === null)
-    .sort((a, b) => a.symbol.localeCompare(b.symbol));
-  const retryableNotFoundSymbols = unpricedOpenHoldings
-    .filter((h) => !h.isDelisted)
-    .map((h) => h.symbol);
-
-  const livePoll = useQuotesPoll({
-    symbols: openNonCryptoSymbols,
-    enabled: !snapshot.accountHasNoTransactions && openNonCryptoSymbols.length > 0,
-    skipInitialFetch: hydrateLiveOnMount,
-    initialQuotes: snapshot.quotes,
-    initialFxUsdToSgd: snapshot.fxUsdToSgd,
-    initialMarket: snapshot.market,
-  });
 
   async function loadAnalyticsScope(next: {
     portfolioId: string;
@@ -446,10 +541,18 @@ export function DashboardView({
         `${fresh.scope.portfolioFilterId}::${fresh.scope.currency}`,
         fresh,
       );
+      if (
+        fresh.scope.portfolioFilterId ===
+          (fresh.settings.defaultPortfolioId || "all") &&
+        fresh.scope.currency === fresh.settings.baseCurrency
+      ) {
+        saveCachedSnapshot("dashboard", fresh);
+      }
       if (seq === requestSeqRef.current) {
         setSnapshot(fresh);
         setSelectedPortfolioId(fresh.scope.portfolioFilterId);
         setSelectedCurrency(fresh.scope.currency);
+        livePoll.mergeQuotes(fresh.quotes, fresh.fxUsdToSgd, fresh.market);
       }
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") {
@@ -662,10 +765,18 @@ export function DashboardView({
               <RefreshCw
                 size={16}
                 strokeWidth={1.75}
-                className={isLoadingScope ? "animate-spin" : undefined}
+                className={
+                  isLoadingScope || isBackgroundSyncing
+                    ? "animate-spin"
+                    : undefined
+                }
                 aria-hidden="true"
               />
-              {isLoadingScope ? "Updating…" : "Refresh"}
+              {isLoadingScope
+                ? "Updating…"
+                : isBackgroundSyncing
+                  ? "Syncing…"
+                  : "Refresh"}
             </Button>
           </div>
         </div>

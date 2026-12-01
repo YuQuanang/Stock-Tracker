@@ -1,7 +1,30 @@
+"use client";
+
+import { BenchmarksView } from "@/components/benchmarks/benchmarks-view";
 import { Card } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useInstantCachedSnapshot } from "@/lib/client/snapshot-cache";
+import type { PortfolioAnalyticsSnapshot } from "@/lib/services/analytics";
 
 export default function BenchmarksLoading() {
+  const cached = useInstantCachedSnapshot<PortfolioAnalyticsSnapshot>("benchmarks");
+  if (cached) {
+    return (
+      <>
+        <PageHeader
+          title="Benchmarks"
+          subtitle="Currency-aligned Time-Weighted Return, same-cash-flow simulations, and CAPM risk metrics."
+        />
+        <BenchmarksView
+          initialSnapshot={cached}
+          hydrateLiveOnMount={false}
+          isLoadingPreview
+        />
+      </>
+    );
+  }
+
   return (
     <div className="space-y-6" aria-busy="true" aria-label="Loading benchmarks">
       {/* Header + Scope Toolbar */}

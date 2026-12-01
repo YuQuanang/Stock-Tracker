@@ -11,6 +11,7 @@ import {
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { Portfolio } from "@/db/schema";
 import { Button } from "@/components/ui/button";
+import { invalidateClientCaches } from "@/lib/client/snapshot-cache";
 import { formatMoney, formatQuantity } from "@/lib/format";
 import type { EnrichedTransactionRow } from "@/lib/services/ledger";
 import {
@@ -434,6 +435,7 @@ function InlineTransactionEditor({
         return;
       }
 
+      invalidateClientCaches();
       onSaved();
     } catch {
       setSubmitError("Network error while updating transaction.");

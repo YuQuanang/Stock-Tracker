@@ -13,6 +13,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Portfolio } from "@/db/schema";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
+import { invalidateClientCaches } from "@/lib/client/snapshot-cache";
 
 interface PortfolioRenameListProps {
   portfolios: Portfolio[];
@@ -134,6 +135,7 @@ export function PortfolioRenameList({
         setSavedId((curr) => (curr === item.id ? null : curr));
       }, 2000);
 
+      invalidateClientCaches({ syncWidget: item.type === "holdings" });
       onRenamed(body.portfolio);
     } catch {
       setError("Network error while saving portfolio name.");
@@ -161,6 +163,7 @@ export function PortfolioRenameList({
       }
 
       setConfirmDeleteId(null);
+      invalidateClientCaches({ syncWidget: item.type === "holdings" });
       onDeleted?.(item);
     } catch {
       setError("Network error while deleting portfolio.");
@@ -500,6 +503,7 @@ function PortfolioManageForm({
         setDefaultSaved(false);
       }, 2200);
 
+      invalidateClientCaches();
       onDefaultChanged?.(nextDefaultId);
       onChanged();
     } catch {
@@ -542,6 +546,7 @@ function PortfolioManageForm({
       }
 
       setNewName("");
+      invalidateClientCaches();
       onCreated?.(body.portfolio.id);
       onChanged();
       onClose();

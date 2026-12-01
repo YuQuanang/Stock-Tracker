@@ -20,6 +20,7 @@ import type { Portfolio } from "@/db/schema";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Sheet } from "@/components/ui/sheet";
+import { invalidateClientCaches } from "@/lib/client/snapshot-cache";
 import { toDecimal } from "@/lib/finance/decimal";
 import { formatMoney, formatQuantity } from "@/lib/format";
 import type { SymbolSearchMatch } from "@/lib/market-data/search";
@@ -748,9 +749,7 @@ export function TransactionSheet({
         return;
       }
 
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(new Event("kestrel:widget-refresh"));
-      }
+      invalidateClientCaches();
       onSaved();
       onClose();
     } catch {

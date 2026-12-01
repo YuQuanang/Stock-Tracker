@@ -28,6 +28,7 @@ import { Card } from "@/components/ui/card";
 import { GainBadge } from "@/components/ui/gain-badge";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Sheet } from "@/components/ui/sheet";
+import { invalidateClientCaches } from "@/lib/client/snapshot-cache";
 import { usePriceFlashRef } from "@/hooks/use-price-flash";
 import { useQuotesPoll } from "@/hooks/use-quotes-poll";
 import {
@@ -466,6 +467,7 @@ export function StockDetailView({
       }
 
       setIsOverrideOpen(false);
+      invalidateClientCaches();
       router.refresh();
     } catch {
       setOverrideError("Could not reach the server. Check your connection.");
@@ -506,6 +508,7 @@ export function StockDetailView({
         return;
       }
       setConfirmDeleteTxId(null);
+      invalidateClientCaches();
       router.refresh();
     } catch {
       setDeleteError("Could not reach the server to delete transaction.");

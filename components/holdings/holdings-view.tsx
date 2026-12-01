@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   ArrowDown,
   ArrowRightLeft,
@@ -56,6 +56,13 @@ import type { ExchangeRateSnapshot } from "@/lib/market-data/fx";
 import type { CombinedMarketOverview } from "@/lib/market-data/hours";
 import { getSgxTickerTransition } from "@/lib/market-data/sgx-transitions";
 import type { LedgerPositionSummary } from "@/lib/services/ledger";
+import type { HoldingsPageSnapshot } from "@/lib/services/holdings";
+import {
+  getCachedEnvelopeSync,
+  invalidateClientCaches,
+  readCachedSnapshotAsync,
+  saveCachedSnapshot,
+} from "@/lib/client/snapshot-cache";
 import { formatExchangeCodeForDisplay } from "@/lib/transactions/form-logic";
 
 type PositionTab = "open" | "closed";
@@ -132,6 +139,8 @@ interface HoldingsViewProps {
   initialFxUsdToSgd: ExchangeRateSnapshot | null;
   initialMarket: CombinedMarketOverview;
   baseCurrency: string;
+  renderedAt?: string;
+  isLoadingPreview?: boolean;
 }
 
 interface OverrideTarget {
@@ -160,16 +169,29 @@ function FlashText({
 }
 
 export function HoldingsView({
-  portfolios,
+  portfolios: initialPortfolios,
   defaultPortfolioId = "all",
   initialHoldingsSort,
-  buckets,
+  buckets: initialBuckets,
   initialQuotes,
   initialFxUsdToSgd,
   initialMarket,
-  baseCurrency,
+  baseCurrency: initialBaseCurrency,
+  renderedAt,
+  isLoadingPreview = false,
 }: HoldingsViewProps) {
   const router = useRouter();
+  const [portfolios, setPortfolios] = useState<Portfolio[]>(initialPortfolios);
+  const [buckets, setBuckets] =
+    useState<SerializedFifoBucket[]>(initialBuckets);
+  const [baseCurrency, setBaseCurrency] = useState<string>(initialBaseCurrency);
+  const [isRevalidatingSnapshot, setIsRevalidatingSnapshot] = useState(false);
+  const prevPropsRef = useRef({
+    portfolios: initialPortfolios,
+    buckets: initialBuckets,
+    baseCurrency: initialBaseCurrency,
+  });
+
   const holdingsPortfolios = useMemo(
     () => portfolios.filter((p) => p.type === "holdings"),
     [portfolios],
@@ -255,15 +277,166 @@ export function HoldingsView({
     return [...set];
   }, [buckets, initialQuotes]);
 
-  const { quotes, fxUsdToSgd, isRefreshing, isRetrying, refreshNow, retrySymbols } =
-    useQuotesPoll({
-      symbols: trackedSymbols,
-      includeSparklines: true,
-      enabled: trackedSymbols.length > 0,
-      initialQuotes,
-      initialFxUsdToSgd,
-      initialMarket,
+  const {
+    quotes,
+    fxUsdToSgd,
+    market,
+    isRefreshing,
+    isRetrying,
+    refreshNow,
+    retrySymbols,
+    mergeQuotes,
+  } = useQuotesPoll({
+    symbols: trackedSymbols,
+    includeSparklines: true,
+    enabled: !isLoadingPreview && trackedSymbols.length > 0,
+    skipInitialFetch: isLoadingPreview,
+    initialQuotes,
+    initialFxUsdToSgd,
+    initialMarket,
+  });
+
+  // Sync updated server props on router.refresh()
+  useEffect(() => {
+    if (isLoadingPreview) {
+      return;
+    }
+    const prev = prevPropsRef.current;
+    if (
+      prev.portfolios !== initialPortfolios ||
+      prev.buckets !== initialBuckets ||
+      prev.baseCurrency !== initialBaseCurrency
+    ) {
+      prevPropsRef.current = {
+        portfolios: initialPortfolios,
+        buckets: initialBuckets,
+        baseCurrency: initialBaseCurrency,
+      };
+      queueMicrotask(() => {
+        setPortfolios(initialPortfolios);
+        setBuckets(initialBuckets);
+        setBaseCurrency(initialBaseCurrency);
+        mergeQuotes(initialQuotes, initialFxUsdToSgd, initialMarket);
+      });
+    }
+  }, [
+    isLoadingPreview,
+    initialPortfolios,
+    initialBuckets,
+    initialBaseCurrency,
+    initialQuotes,
+    initialFxUsdToSgd,
+    initialMarket,
+    mergeQuotes,
+  ]);
+
+  // Persist current holdings snapshot to SWR cache whenever state or live quotes update
+  useEffect(() => {
+    if (isLoadingPreview) {
+      return;
+    }
+    saveCachedSnapshot<HoldingsPageSnapshot>("holdings", {
+      portfolios,
+      defaultPortfolioId: activeDefaultPortfolioId,
+      holdingsSort: `${sortField}:${sortDirection}`,
+      buckets,
+      initialQuotes: quotes,
+      initialFxUsdToSgd: fxUsdToSgd,
+      initialMarket: market,
+      baseCurrency,
     });
+  }, [
+    isLoadingPreview,
+    portfolios,
+    activeDefaultPortfolioId,
+    sortField,
+    sortDirection,
+    buckets,
+    quotes,
+    fxUsdToSgd,
+    market,
+    baseCurrency,
+  ]);
+
+  // If cold-launched from Service Worker HTML cache (or marked dirty), upgrade
+  // from newer local cache immediately and revalidate fresh Turso ledger + quotes.
+  useEffect(() => {
+    if (isLoadingPreview) {
+      return;
+    }
+    const renderedAtMs = renderedAt ? Date.parse(renderedAt) : 0;
+    const isStaleHtml = renderedAtMs > 0 && Date.now() - renderedAtMs > 5_000;
+    const isCacheDirty = Boolean(getCachedEnvelopeSync("holdings")?.dirty);
+
+    if (!isStaleHtml && !isCacheDirty) {
+      return;
+    }
+
+    let cancelled = false;
+    const controller = new AbortController();
+
+    void readCachedSnapshotAsync<HoldingsPageSnapshot>("holdings").then(
+      (cachedEnv) => {
+        if (
+          !cancelled &&
+          cachedEnv &&
+          !cachedEnv.dirty &&
+          renderedAtMs > 0 &&
+          cachedEnv.savedAtMs > renderedAtMs + 1_000
+        ) {
+          setPortfolios(cachedEnv.data.portfolios);
+          setBuckets(cachedEnv.data.buckets);
+          setBaseCurrency(cachedEnv.data.baseCurrency);
+          mergeQuotes(
+            cachedEnv.data.initialQuotes,
+            cachedEnv.data.initialFxUsdToSgd,
+            cachedEnv.data.initialMarket,
+          );
+        }
+      },
+    );
+
+    queueMicrotask(() => {
+      if (!cancelled) {
+        setIsRevalidatingSnapshot(true);
+      }
+    });
+
+    void fetch("/api/holdings/snapshot", {
+      signal: controller.signal,
+      cache: "no-store",
+    })
+      .then((res) =>
+        res.ok ? (res.json() as Promise<HoldingsPageSnapshot>) : null,
+      )
+      .then((fresh) => {
+        if (cancelled || !fresh) {
+          return;
+        }
+        setPortfolios(fresh.portfolios);
+        setBuckets(fresh.buckets);
+        setBaseCurrency(fresh.baseCurrency);
+        mergeQuotes(
+          fresh.initialQuotes,
+          fresh.initialFxUsdToSgd,
+          fresh.initialMarket,
+        );
+        saveCachedSnapshot("holdings", fresh);
+      })
+      .catch(() => {
+        // Keep cached holdings view if offline or aborted.
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsRevalidatingSnapshot(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [isLoadingPreview, renderedAt, mergeQuotes]);
 
   const bucketBySymbol = useMemo(() => {
     const map = new Map<string, SerializedFifoBucket>();
@@ -588,6 +761,7 @@ export function HoldingsView({
         throw new Error(err?.error ?? `Save failed (${response.status})`);
       }
       setOverrideTarget(null);
+      invalidateClientCaches();
       router.refresh();
     } catch (error) {
       setOverrideError(
@@ -780,9 +954,19 @@ export function HoldingsView({
               size={16}
               strokeWidth={1.9}
               aria-hidden="true"
-              className={isRefreshing ? "animate-spin" : undefined}
+              className={
+                isRefreshing || isRevalidatingSnapshot
+                  ? "animate-spin"
+                  : undefined
+              }
             />
-            <span>{isRefreshing ? "Refreshing…" : "Refresh"}</span>
+            <span>
+              {isRefreshing
+                ? "Refreshing…"
+                : isRevalidatingSnapshot
+                  ? "Syncing…"
+                  : "Refresh"}
+            </span>
           </Button>
         </div>
 

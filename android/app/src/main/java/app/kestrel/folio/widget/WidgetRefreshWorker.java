@@ -189,9 +189,9 @@ public class WidgetRefreshWorker extends Worker {
                     PortfolioWidgetProvider.renderWidget(context, mgr, appWidgetId);
                 }
                 if (contentChanged) {
-                    mgr.notifyAppWidgetViewDataChanged(
-                        appWidgetId,
-                        R.id.widget_holdings_list
+                    PortfolioWidgetProvider.notifyLegacyListChangedIfNeeded(
+                        mgr,
+                        appWidgetId
                     );
                 }
             } catch (Exception ignored) {

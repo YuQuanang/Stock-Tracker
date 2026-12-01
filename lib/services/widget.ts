@@ -3,8 +3,11 @@
  *
  * Reuses Kestrel's exact `loadPortfolioFifoSnapshot` + `buildValuedHoldings`
  * `Decimal.js` valuation pipeline while skipping sparklines, dividend crawls,
- * and historical FX backfills so hourly mobile widget refreshes return a
- * compact ~2 KB payload with minimal server and battery work.
+ * and historical FX backfills.
+ *
+ * Pre-computes `snapshotsByPortfolio` across `"all"` and every holdings
+ * portfolio in a single pass so switching portfolios on the Android Home Screen
+ * Widget updates totals, badges, and sorted rows in 0ms offline.
  */
 import { createHash } from "node:crypto";
 import { type Database, getDb } from "@/db/client";
@@ -44,6 +47,8 @@ export interface WidgetHoldingItem {
   currency: string;
   valueSort: number | null;
   sharesSort: number;
+  totalAbsSort: number | null;
+  dailyAbsSort: number | null;
   valueFormatted: string;
   costFormatted: string;
   sharesFormatted: string;
@@ -56,66 +61,30 @@ export interface WidgetHoldingItem {
   dailyDirection: ChangeDirection;
 }
 
-export interface WidgetPortfolioPayload {
+export interface WidgetSummaryBlock {
+  baseCurrency: string;
+  totalValueFormatted: string;
+  dayChangeAbsFormatted: string;
+  dayChangePctFormatted: string;
+  dayChangeDirection: ChangeDirection;
+  totalChangeAbsFormatted: string;
+  totalChangePctFormatted: string;
+  totalChangeDirection: ChangeDirection;
+  openCount: number;
+  updatedAtIso: string;
+  updatedTimeLabel: string;
+}
+
+export interface WidgetScopedSnapshot {
   contentHash: string;
-  portfolios: WidgetPortfolioOption[];
   selectedPortfolio: WidgetPortfolioOption;
-  summary: {
-    baseCurrency: string;
-    totalValueFormatted: string;
-    dayChangeAbsFormatted: string;
-    dayChangePctFormatted: string;
-    dayChangeDirection: ChangeDirection;
-    totalChangeAbsFormatted: string;
-    totalChangePctFormatted: string;
-    totalChangeDirection: ChangeDirection;
-    openCount: number;
-    updatedAtIso: string;
-    updatedTimeLabel: string;
-  };
+  summary: WidgetSummaryBlock;
   holdings: WidgetHoldingItem[];
 }
 
-type SortField =
-  | "default"
-  | "symbol"
-  | "shares"
-  | "price"
-  | "value"
-  | "dayChange"
-  | "unrealized"
-  | "totalReturn"
-  | "weight";
-type SortDirection = "asc" | "desc";
-
-const VALID_SORT_FIELDS = new Set<SortField>([
-  "default",
-  "symbol",
-  "shares",
-  "price",
-  "value",
-  "dayChange",
-  "unrealized",
-  "totalReturn",
-  "weight",
-]);
-
-function parseSortToken(raw: string | null | undefined): {
-  field: SortField;
-  direction: SortDirection;
-} {
-  if (!raw) {
-    return { field: "default", direction: "desc" };
-  }
-  const [field, direction] = raw.split(":");
-  if (
-    field &&
-    VALID_SORT_FIELDS.has(field as SortField) &&
-    (direction === "asc" || direction === "desc")
-  ) {
-    return { field: field as SortField, direction };
-  }
-  return { field: "default", direction: "desc" };
+export interface WidgetPortfolioPayload extends WidgetScopedSnapshot {
+  portfolios: WidgetPortfolioOption[];
+  snapshotsByPortfolio: Record<string, WidgetScopedSnapshot>;
 }
 
 function resolveDirection(raw: string | number | null | undefined): ChangeDirection {
@@ -129,84 +98,37 @@ function resolveDirection(raw: string | number | null | undefined): ChangeDirect
   return numeric > 0 ? "up" : "down";
 }
 
-function numVal(raw: string | number | null | undefined): number {
-  if (raw === null || raw === undefined) {
-    return Number.NEGATIVE_INFINITY;
+function parseFiniteOrNull(raw: string | number | null | undefined): number | null {
+  if (raw === null || raw === undefined || raw === "") {
+    return null;
   }
-  const parsed = Number(raw);
-  return Number.isFinite(parsed) ? parsed : Number.NEGATIVE_INFINITY;
+  const numeric = typeof raw === "number" ? raw : Number(raw);
+  return Number.isFinite(numeric) ? numeric : null;
 }
 
-function compareNums(
-  leftRaw: string | number | null | undefined,
-  rightRaw: string | number | null | undefined,
-  dir: SortDirection,
-): number {
-  const left = numVal(leftRaw);
-  const right = numVal(rightRaw);
-  if (left === right) return 0;
-  if (left === Number.NEGATIVE_INFINITY) return 1;
-  if (right === Number.NEGATIVE_INFINITY) return -1;
-  return dir === "asc" ? left - right : right - left;
-}
-
-function sortOpenRows(
+/**
+ * Default widget ordering: highest -> lowest Total Unrealized P&L amount in
+ * base currency (`SGD`), keeping any unpriced open positions anchored at bottom.
+ */
+function sortOpenRowsByDefaultTotalAmountDesc(
   rows: ValuedHoldingRow[],
-  holdingsSort: string | undefined,
 ): ValuedHoldingRow[] {
-  const { field, direction } = parseSortToken(holdingsSort);
   const openRows = rows.filter((row) => row.isOpenPosition);
 
   const sorted = [...openRows].sort((a, b) => {
-    if (field === "symbol") {
-      const cmp = a.symbol.localeCompare(b.symbol);
-      return direction === "asc" ? cmp : -cmp;
+    const left = parseFiniteOrNull(a.unrealizedPnlInBase ?? a.unrealizedPnl);
+    const right = parseFiniteOrNull(b.unrealizedPnlInBase ?? b.unrealizedPnl);
+    if (left === null && right === null) {
+      return a.symbol.localeCompare(b.symbol);
     }
-    if (field === "shares") {
-      return compareNums(a.sharesHeld, b.sharesHeld, direction);
+    if (left === null) return 1;
+    if (right === null) return -1;
+    if (right !== left) {
+      return right - left; // descending: highest positive gain -> largest loss
     }
-    if (field === "price") {
-      return compareNums(a.unitPrice, b.unitPrice, direction);
-    }
-    if (field === "value") {
-      return compareNums(
-        a.marketValueInBase ?? a.marketValue,
-        b.marketValueInBase ?? b.marketValue,
-        direction,
-      );
-    }
-    if (field === "dayChange") {
-      return compareNums(
-        a.dayChangeInBase ?? a.dayChangeAmount,
-        b.dayChangeInBase ?? b.dayChangeAmount,
-        direction,
-      );
-    }
-    if (field === "unrealized") {
-      return compareNums(
-        a.unrealizedPnlInBase ?? a.unrealizedPnl,
-        b.unrealizedPnlInBase ?? b.unrealizedPnl,
-        direction,
-      );
-    }
-    if (field === "totalReturn") {
-      return compareNums(
-        a.totalReturnInBase ?? a.totalReturn,
-        b.totalReturnInBase ?? b.totalReturn,
-        direction,
-      );
-    }
-    if (field === "weight") {
-      return compareNums(a.weightPercent, b.weightPercent, direction);
-    }
-    return compareNums(
-      a.marketValueInBase ?? a.marketValue,
-      b.marketValueInBase ?? b.marketValue,
-      "desc",
-    );
+    return a.symbol.localeCompare(b.symbol);
   });
 
-  // Match HoldingsView: priced open positions first, unpriced open positions below
   const priced = sorted.filter((row) => row.unitPrice !== null);
   const unpriced = sorted.filter((row) => row.unitPrice === null);
   return [...priced, ...unpriced];
@@ -221,58 +143,43 @@ function formatSgtTimeLabel(date: Date): string {
   }).format(date);
 }
 
-/**
- * Pure builder from pre-loaded portfolios, FIFO buckets, quotes, and FX rate so
- * unit tests can verify exact formatting and math parity deterministically.
- */
-export function buildWidgetPortfolioPayload(params: {
-  requestedPortfolioId?: string | null;
-  portfolios: Portfolio[];
-  defaultPortfolioId: string;
-  holdingsSort?: string;
-  buckets: SerializedFifoBucket[];
+function buildScopedSnapshot(params: {
+  option: WidgetPortfolioOption;
+  buckets: readonly SerializedFifoBucket[];
   quotesBySymbol: Record<string, ResolvedInstrumentQuote>;
   fxUsdToSgd: string | null;
   baseCurrency: string;
-  now?: Date;
-}): WidgetPortfolioPayload {
-  const now = params.now ?? new Date();
-  const holdingsPortfolios = params.portfolios.filter(
-    (item) => item.type === "holdings",
-  );
-
-  const portfolioOptions: WidgetPortfolioOption[] = [
-    { id: "all", name: "All Portfolios" },
-    ...holdingsPortfolios.map((item) => ({ id: item.id, name: item.name })),
-  ];
-
-  const candidateId = params.requestedPortfolioId?.trim() || params.defaultPortfolioId;
-  const matchedOption =
-    portfolioOptions.find((opt) => opt.id === candidateId) ??
-    portfolioOptions.find((opt) => opt.id === params.defaultPortfolioId) ??
-    portfolioOptions[0] ?? { id: "all", name: "All Portfolios" };
-
+  nowIso: string;
+  updatedTimeLabel: string;
+}): WidgetScopedSnapshot {
   const { rows, summary } = buildValuedHoldings({
     buckets: params.buckets,
-    portfolioFilterId: matchedOption.id,
+    portfolioFilterId: params.option.id,
     quotes: params.quotesBySymbol,
     usdToSgdRate: params.fxUsdToSgd,
     baseCurrency: params.baseCurrency,
   });
 
-  const sortedOpenRows = sortOpenRows(rows, params.holdingsSort);
+  const sortedOpenRows = sortOpenRowsByDefaultTotalAmountDesc(rows);
 
   const holdings: WidgetHoldingItem[] = sortedOpenRows.map((row) => {
-    const rawValBase = row.marketValueInBase ?? row.marketValue;
-    const parsedVal = rawValBase !== null ? Number(rawValBase) : Number.NaN;
-    const parsedShares = Number(row.sharesHeld);
+    const valueSort = parseFiniteOrNull(row.marketValueInBase ?? row.marketValue);
+    const sharesSort = parseFiniteOrNull(row.sharesHeld) ?? 0;
+    const totalAbsSort = parseFiniteOrNull(
+      row.unrealizedPnlInBase ?? row.unrealizedPnl,
+    );
+    const dailyAbsSort = parseFiniteOrNull(
+      row.dayChangeInBase ?? row.dayChangeAmount,
+    );
 
     return {
       symbol: row.symbol,
       name: row.name ?? row.symbol,
       currency: row.currency,
-      valueSort: Number.isFinite(parsedVal) ? parsedVal : null,
-      sharesSort: Number.isFinite(parsedShares) ? parsedShares : 0,
+      valueSort,
+      sharesSort,
+      totalAbsSort,
+      dailyAbsSort,
       valueFormatted:
         row.marketValue !== null ? formatMoney(row.marketValue, row.currency) : "—",
       costFormatted: formatMoney(row.costBasis, row.currency),
@@ -294,7 +201,7 @@ export function buildWidgetPortfolioPayload(params: {
     };
   });
 
-  const summaryBlock = {
+  const summaryBlock: WidgetSummaryBlock = {
     baseCurrency: summary.baseCurrency,
     totalValueFormatted: formatMoney(
       summary.totalMarketValueInBase,
@@ -319,13 +226,12 @@ export function buildWidgetPortfolioPayload(params: {
     }),
     totalChangeDirection: resolveDirection(summary.totalUnrealizedPnlInBase),
     openCount: summary.openCount,
-    updatedAtIso: now.toISOString(),
-    updatedTimeLabel: formatSgtTimeLabel(now),
+    updatedAtIso: params.nowIso,
+    updatedTimeLabel: params.updatedTimeLabel,
   };
 
   const hashInput = JSON.stringify({
-    selectedPortfolio: matchedOption,
-    portfolios: portfolioOptions,
+    selectedPortfolio: params.option,
     baseCurrency: summaryBlock.baseCurrency,
     totalValueFormatted: summaryBlock.totalValueFormatted,
     dayChangeAbsFormatted: summaryBlock.dayChangeAbsFormatted,
@@ -341,16 +247,94 @@ export function buildWidgetPortfolioPayload(params: {
 
   return {
     contentHash,
-    portfolios: portfolioOptions,
-    selectedPortfolio: matchedOption,
+    selectedPortfolio: params.option,
     summary: summaryBlock,
     holdings,
   };
 }
 
 /**
- * Loads live/cached quotes ONLY for open symbols in the requested portfolio
- * without sparkline arrays or dividend/backfill side-effects.
+ * Pure builder from pre-loaded portfolios, FIFO buckets, quotes, and FX rate so
+ * unit tests can verify exact formatting, default amount sorting, and
+ * multi-portfolio bundle parity deterministically.
+ */
+export function buildWidgetPortfolioPayload(params: {
+  requestedPortfolioId?: string | null;
+  portfolios: Portfolio[];
+  defaultPortfolioId: string;
+  holdingsSort?: string;
+  buckets: SerializedFifoBucket[];
+  quotesBySymbol: Record<string, ResolvedInstrumentQuote>;
+  fxUsdToSgd: string | null;
+  baseCurrency: string;
+  now?: Date;
+}): WidgetPortfolioPayload {
+  const now = params.now ?? new Date();
+  const nowIso = now.toISOString();
+  const updatedTimeLabel = formatSgtTimeLabel(now);
+
+  const holdingsPortfolios = params.portfolios.filter(
+    (item) => item.type === "holdings",
+  );
+
+  const portfolioOptions: WidgetPortfolioOption[] = [
+    { id: "all", name: "All Portfolios" },
+    ...holdingsPortfolios.map((item) => ({ id: item.id, name: item.name })),
+  ];
+
+  const candidateId = params.requestedPortfolioId?.trim() || params.defaultPortfolioId;
+  const matchedOption =
+    portfolioOptions.find((opt) => opt.id === candidateId) ??
+    portfolioOptions.find((opt) => opt.id === params.defaultPortfolioId) ??
+    portfolioOptions[0] ?? { id: "all", name: "All Portfolios" };
+
+  const snapshotsByPortfolio: Record<string, WidgetScopedSnapshot> = {};
+  for (const opt of portfolioOptions) {
+    snapshotsByPortfolio[opt.id] = buildScopedSnapshot({
+      option: opt,
+      buckets: params.buckets,
+      quotesBySymbol: params.quotesBySymbol,
+      fxUsdToSgd: params.fxUsdToSgd,
+      baseCurrency: params.baseCurrency,
+      nowIso,
+      updatedTimeLabel,
+    });
+  }
+
+  const activeScoped =
+    snapshotsByPortfolio[matchedOption.id] ??
+    buildScopedSnapshot({
+      option: matchedOption,
+      buckets: params.buckets,
+      quotesBySymbol: params.quotesBySymbol,
+      fxUsdToSgd: params.fxUsdToSgd,
+      baseCurrency: params.baseCurrency,
+      nowIso,
+      updatedTimeLabel,
+    });
+
+  const bundleHash = createHash("sha256")
+    .update(
+      JSON.stringify(
+        portfolioOptions.map((opt) => snapshotsByPortfolio[opt.id]?.contentHash),
+      ),
+    )
+    .digest("hex")
+    .slice(0, 16);
+
+  return {
+    contentHash: bundleHash,
+    portfolios: portfolioOptions,
+    selectedPortfolio: activeScoped.selectedPortfolio,
+    summary: activeScoped.summary,
+    holdings: activeScoped.holdings,
+    snapshotsByPortfolio,
+  };
+}
+
+/**
+ * Loads live/cached quotes across all open symbols once and builds the complete
+ * multi-portfolio widget bundle without sparkline arrays or dividend side-effects.
  */
 export async function getWidgetPortfolioSnapshot(options: {
   portfolioId?: string | null;
@@ -380,14 +364,9 @@ export async function getWidgetPortfolioSnapshot(options: {
       ? candidateId
       : defaultPortfolioId;
 
-  const targetBuckets =
-    effectivePortfolioId === "all"
-      ? buckets
-      : buckets.filter((b) => b.portfolioId === effectivePortfolioId);
-
   const openSymbols = [
     ...new Set(
-      targetBuckets
+      buckets
         .filter((b) => Number(b.sharesHeld) > 0)
         .map((b) => b.symbol),
     ),

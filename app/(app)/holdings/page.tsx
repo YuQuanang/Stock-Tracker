@@ -9,6 +9,7 @@ export const metadata: Metadata = { title: "Holdings" };
 export default async function HoldingsPage() {
   await connection();
   const snapshot = await getHoldingsPageSnapshot({ cacheOnly: true });
+  const renderedAt = new Date().toISOString();
 
   return (
     <>
@@ -25,6 +26,7 @@ export default async function HoldingsPage() {
         initialFxUsdToSgd={snapshot.initialFxUsdToSgd}
         initialMarket={snapshot.initialMarket}
         baseCurrency={snapshot.baseCurrency}
+        renderedAt={renderedAt}
       />
     </>
   );

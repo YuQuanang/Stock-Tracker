@@ -85,12 +85,12 @@ public class PortfolioWidgetConfigureActivity extends AppCompatActivity {
                     return;
                 }
 
+                WidgetStore.saveMultiPortfolioBundle(
+                    getApplicationContext(),
+                    snapshot
+                );
                 JSONArray portfoliosArr = snapshot.optJSONArray("portfolios");
                 if (portfoliosArr != null && portfoliosArr.length() > 0) {
-                    WidgetStore.savePortfoliosList(
-                        getApplicationContext(),
-                        portfoliosArr
-                    );
                     List<WidgetStore.PortfolioChoice> fresh =
                         WidgetStore.getCachedPortfolios(getApplicationContext());
                     runOnUiThread(() -> {
@@ -106,18 +106,24 @@ public class PortfolioWidgetConfigureActivity extends AppCompatActivity {
     }
 
     private void selectPortfolioAndFinish(WidgetStore.PortfolioChoice chosen) {
-        WidgetStore.setWidgetPortfolio(this, appWidgetId, chosen.id, chosen.name);
-        WidgetStore.setSyncing(this, appWidgetId, true);
+        boolean hadCachedSnapshot = WidgetStore.setWidgetPortfolio(
+            this,
+            appWidgetId,
+            chosen.id,
+            chosen.name
+        );
+        WidgetStore.setSyncing(this, appWidgetId, !hadCachedSnapshot);
 
         AppWidgetManager mgr = AppWidgetManager.getInstance(this);
         PortfolioWidgetProvider.renderWidget(this, mgr, appWidgetId);
+        PortfolioWidgetProvider.notifyLegacyListChangedIfNeeded(mgr, appWidgetId);
         WidgetRefreshWorker.ensureHourlySchedule(this);
 
-        // Fetch immediately in background so the newly placed widget populates right away
+        // Refresh quotes quietly in background so live prices stay current
         final android.content.Context appCtx = getApplicationContext();
         final int targetId = appWidgetId;
         Executors.newSingleThreadExecutor().execute(() ->
-            WidgetRefreshWorker.syncWidgetsNow(appCtx, targetId, true)
+            WidgetRefreshWorker.syncWidgetsNow(appCtx, targetId, !hadCachedSnapshot)
         );
 
         Intent resultValue = new Intent();
