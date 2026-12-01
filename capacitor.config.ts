@@ -26,10 +26,14 @@ const config: CapacitorConfig = {
       backgroundColor: "#0E1117",
       showSpinner: false,
     },
+    SystemBars: {
+      insetsHandling: "disable",
+      style: "DARK",
+    },
     StatusBar: {
       style: "DARK",
       backgroundColor: "#0E1117",
-      overlaysWebView: false,
+      overlaysWebView: true,
     },
   },
 };

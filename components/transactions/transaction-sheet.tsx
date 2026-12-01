@@ -748,6 +748,9 @@ export function TransactionSheet({
         return;
       }
 
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event("kestrel:widget-refresh"));
+      }
       onSaved();
       onClose();
     } catch {
@@ -863,7 +866,7 @@ export function TransactionSheet({
       <div
         role="listbox"
         aria-label="Matching stocks and ETFs"
-        className={`absolute top-full z-30 mt-1.5 max-h-60 overflow-y-auto rounded-[12px] border border-line bg-surface-2 p-1.5 shadow-raised ${alignmentClasses}`}
+        className={`absolute top-full z-30 mt-1.5 max-h-[min(200px,36dvh)] overflow-y-auto overscroll-contain rounded-[12px] border border-line-strong bg-surface-2 p-1.5 shadow-raised sm:max-h-60 ${alignmentClasses}`}
       >
         {dropdown.isLoading && (
           <div className="flex items-center gap-2.5 px-3 py-3 text-[13px] text-ink-2">
@@ -911,9 +914,9 @@ export function TransactionSheet({
                 onMouseEnter={() => setHighlightedIndex(idx)}
                 onMouseDown={(event) => {
                   event.preventDefault();
-                  handleSelectMatch(item);
                 }}
-                className={`flex w-full items-center justify-between gap-3 rounded-[9px] px-3 py-2 text-left transition-colors ${
+                onClick={() => handleSelectMatch(item)}
+                className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-[9px] px-3 py-2 text-left transition-colors ${
                   isHighlighted ? "bg-accent/14 text-ink" : "hover:bg-surface-2"
                 }`}
               >
@@ -1032,6 +1035,7 @@ export function TransactionSheet({
               required
               autoComplete="off"
               spellCheck={false}
+              data-has-autocomplete="true"
               placeholder="AAPL or ES3.SI"
               value={stock.symbol}
               onChange={(event) => handleSymbolInputChange(event.target.value)}
@@ -1059,6 +1063,7 @@ export function TransactionSheet({
               id="tx-name"
               type="text"
               autoComplete="off"
+              data-has-autocomplete="true"
               placeholder="Apple or Ascendas"
               value={stock.instrumentName}
               onChange={(event) =>

@@ -1,0 +1,208 @@
+import { describe, expect, it } from "vitest";
+import type { Portfolio } from "@/db/schema";
+import type { SerializedFifoBucket } from "@/lib/holdings/valuation";
+import type { ResolvedInstrumentQuote } from "@/lib/market-data/batch-quotes";
+import { buildWidgetPortfolioPayload } from "@/lib/services/widget";
+
+describe("Widget Portfolio Valuation & Formatting Service", () => {
+  const portfolios: Portfolio[] = [
+    {
+      id: "p-main",
+      name: "Main Portfolio",
+      type: "holdings",
+      defaultCurrency: "USD",
+      sortOrder: 0,
+      createdAt: new Date("2026-01-01T00:00:00.000Z"),
+      createdByImportId: null,
+    },
+    {
+      id: "p-sg",
+      name: "SG Stocks",
+      type: "holdings",
+      defaultCurrency: "SGD",
+      sortOrder: 1,
+      createdAt: new Date("2026-01-01T00:00:00.000Z"),
+      createdByImportId: null,
+    },
+    {
+      id: "w-1",
+      name: "Tech Watchlist",
+      type: "watchlist",
+      defaultCurrency: "USD",
+      sortOrder: 2,
+      createdAt: new Date("2026-01-01T00:00:00.000Z"),
+      createdByImportId: null,
+    },
+  ];
+
+  const buckets: SerializedFifoBucket[] = [
+    {
+      portfolioId: "p-main",
+      portfolioName: "Main Portfolio",
+      instrumentId: "inst-aapl",
+      symbol: "AAPL",
+      name: "Apple Inc.",
+      exchangeCode: "NMS",
+      currency: "USD",
+      assetType: "stock",
+      manualPrice: null,
+      isDelisted: false,
+      sharesHeld: "10",
+      openCostBasis: "2000",
+      openCostBasisInBase: "2600",
+      totalCapitalInvested: "2000",
+      realizedPnl: "0",
+      realizedPnlInBase: "0",
+      dividendsReceived: "0",
+      dividendsReceivedInBase: "0",
+      closedTradeCount: 0,
+      winningTradeCount: 0,
+      zeroCostBuyCount: 0,
+      openLots: [],
+      closedLotMatches: [],
+    },
+    {
+      portfolioId: "p-sg",
+      portfolioName: "SG Stocks",
+      instrumentId: "inst-d05",
+      symbol: "D05.SI",
+      name: "DBS Group",
+      exchangeCode: "SES",
+      currency: "SGD",
+      assetType: "stock",
+      manualPrice: null,
+      isDelisted: false,
+      sharesHeld: "100",
+      openCostBasis: "3500",
+      openCostBasisInBase: "3500",
+      totalCapitalInvested: "3500",
+      realizedPnl: "0",
+      realizedPnlInBase: "0",
+      dividendsReceived: "0",
+      dividendsReceivedInBase: "0",
+      closedTradeCount: 0,
+      winningTradeCount: 0,
+      zeroCostBuyCount: 0,
+      openLots: [],
+      closedLotMatches: [],
+    },
+  ];
+
+  const quotesBySymbol: Record<string, ResolvedInstrumentQuote> = {
+    AAPL: {
+      symbol: "AAPL",
+      name: "Apple Inc.",
+      currency: "USD",
+      exchangeCode: "NMS",
+      assetType: "stock",
+      effectiveDate: "2026-11-30",
+      price: "250",
+      previousClose: "245",
+      dayChange: "5",
+      dayChangePercent: "2.04",
+      asOf: "2026-12-01T05:00:00.000Z",
+      source: "yahoo",
+      status: "last_close",
+      freshnessLabel: "Last close, 30 Nov",
+      sparklineCloses: [],
+    },
+    "D05.SI": {
+      symbol: "D05.SI",
+      name: "DBS Group",
+      currency: "SGD",
+      exchangeCode: "SES",
+      assetType: "stock",
+      effectiveDate: "2026-12-01",
+      price: "44",
+      previousClose: "44.5",
+      dayChange: "-0.5",
+      dayChangePercent: "-1.12",
+      asOf: "2026-12-01T05:00:00.000Z",
+      source: "sgx",
+      status: "live",
+      freshnessLabel: "Live SGX",
+      sparklineCloses: [],
+    },
+  };
+
+  it("filters to the selected portfolio, excludes watchlists from options, and computes exact Total & Daily metrics", () => {
+    const fixedNow = new Date("2026-12-01T05:30:00.000Z"); // 13:30 SGT
+    const payload = buildWidgetPortfolioPayload({
+      requestedPortfolioId: "p-main",
+      portfolios,
+      defaultPortfolioId: "p-main",
+      holdingsSort: "value:desc",
+      buckets,
+      quotesBySymbol,
+      fxUsdToSgd: "1.30",
+      baseCurrency: "SGD",
+      now: fixedNow,
+    });
+
+    // Excludes watchlist "w-1"
+    expect(payload.portfolios).toEqual([
+      { id: "all", name: "All Portfolios" },
+      { id: "p-main", name: "Main Portfolio" },
+      { id: "p-sg", name: "SG Stocks" },
+    ]);
+    expect(payload.selectedPortfolio).toEqual({
+      id: "p-main",
+      name: "Main Portfolio",
+    });
+
+    // 10 AAPL * US$250 * 1.30 = S$3,250.00; cost basis = S$2,600 -> +S$650.00 (+25.00%)
+    expect(payload.summary.totalValueFormatted).toBe("$3,250.00");
+    expect(payload.summary.totalChangeAbsFormatted).toBe("+$650.00");
+    expect(payload.summary.totalChangePctFormatted).toBe("+25.00%");
+    expect(payload.summary.totalChangeDirection).toBe("up");
+    // Day change: 10 * +US$5 * 1.30 = +S$65.00 (+2.04%)
+    expect(payload.summary.dayChangeAbsFormatted).toBe("+$65.00");
+    expect(payload.summary.dayChangePctFormatted).toBe("+2.04%");
+    expect(payload.summary.dayChangeDirection).toBe("up");
+    expect(payload.summary.updatedTimeLabel).toBe("13:30");
+
+    expect(payload.holdings).toHaveLength(1);
+    expect(payload.holdings[0]).toMatchObject({
+      symbol: "AAPL",
+      name: "Apple Inc.",
+      valueSort: 3250,
+      sharesSort: 10,
+      valueFormatted: "US$2,500.00",
+      costFormatted: "US$2,000.00",
+      sharesFormatted: "10",
+      priceFormatted: "US$250.00",
+      totalPctFormatted: "+25.00%",
+      totalAbsFormatted: "+US$500.00",
+      totalDirection: "up",
+      dailyPctFormatted: "+2.04%",
+      dailyAbsFormatted: "+US$50.00",
+      dailyDirection: "up",
+    });
+  });
+
+  it("produces an identical contentHash when numbers do not change across timestamps", () => {
+    const t1 = buildWidgetPortfolioPayload({
+      requestedPortfolioId: "all",
+      portfolios,
+      defaultPortfolioId: "p-main",
+      buckets,
+      quotesBySymbol,
+      fxUsdToSgd: "1.30",
+      baseCurrency: "SGD",
+      now: new Date("2026-12-01T05:30:00.000Z"),
+    });
+    const t2 = buildWidgetPortfolioPayload({
+      requestedPortfolioId: "all",
+      portfolios,
+      defaultPortfolioId: "p-main",
+      buckets,
+      quotesBySymbol,
+      fxUsdToSgd: "1.30",
+      baseCurrency: "SGD",
+      now: new Date("2026-12-01T06:30:00.000Z"),
+    });
+
+    expect(t1.holdings).toHaveLength(2);
+    expect(t1.contentHash).toBe(t2.contentHash);
+  });
+});

@@ -4,4 +4,6 @@
     <string name="title_activity_main">Kestrel</string>
     <string name="package_name">app.kestrel.folio</string>
     <string name="custom_url_scheme">app.kestrel.folio</string>
+    <string name="widget_name">Kestrel Portfolio</string>
+    <string name="widget_description">4-wide passive portfolio summary and scrollable holdings list synced hourly with Kestrel.</string>
 </resources>

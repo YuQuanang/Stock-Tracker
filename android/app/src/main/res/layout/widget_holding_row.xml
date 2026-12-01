@@ -1,0 +1,172 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_row_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_row_ripple"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingLeft="12dp"
+    android:paddingTop="6dp"
+    android:paddingRight="12dp"
+    android:paddingBottom="6dp"
+    android:weightSum="4.70">
+
+    <!-- Column 1: Ticker + Company Name -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1.08"
+        android:orientation="vertical"
+        android:paddingEnd="4dp">
+
+        <TextView
+            android:id="@+id/row_symbol"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFamily="monospace"
+            android:singleLine="true"
+            android:text="AAPL"
+            android:textColor="@color/kestrel_ink"
+            android:textSize="13.5sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/row_name"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:ellipsize="end"
+            android:singleLine="true"
+            android:text="Apple Inc."
+            android:textColor="@color/kestrel_ink_2"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <!-- Column 2: Market Value / Cost Basis -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1.26"
+        android:gravity="end"
+        android:orientation="vertical"
+        android:paddingStart="3dp">
+
+        <TextView
+            android:id="@+id/row_value"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:autoSizeMaxTextSize="13sp"
+            android:autoSizeMinTextSize="10.5sp"
+            android:autoSizeStepGranularity="0.5sp"
+            android:autoSizeTextType="uniform"
+            android:fontFeatureSettings="tnum"
+            android:gravity="end"
+            android:singleLine="true"
+            android:text="US$2,500.00"
+            android:textColor="@color/kestrel_ink"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/row_cost"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:autoSizeMaxTextSize="11.5sp"
+            android:autoSizeMinTextSize="9.5sp"
+            android:autoSizeStepGranularity="0.5sp"
+            android:autoSizeTextType="uniform"
+            android:fontFeatureSettings="tnum"
+            android:gravity="end"
+            android:singleLine="true"
+            android:text="US$2,000.00"
+            android:textColor="@color/kestrel_ink_cost"
+            android:textSize="11.5sp" />
+    </LinearLayout>
+
+    <!-- Column 3: Shares / Share Price -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1.08"
+        android:gravity="end"
+        android:orientation="vertical"
+        android:paddingStart="3dp">
+
+        <TextView
+            android:id="@+id/row_shares"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:autoSizeMaxTextSize="13sp"
+            android:autoSizeMinTextSize="10.5sp"
+            android:autoSizeStepGranularity="0.5sp"
+            android:autoSizeTextType="uniform"
+            android:fontFeatureSettings="tnum"
+            android:gravity="end"
+            android:singleLine="true"
+            android:text="10"
+            android:textColor="@color/kestrel_ink"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/row_price"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:autoSizeMaxTextSize="11.5sp"
+            android:autoSizeMinTextSize="9.5sp"
+            android:autoSizeStepGranularity="0.5sp"
+            android:autoSizeTextType="uniform"
+            android:fontFeatureSettings="tnum"
+            android:gravity="end"
+            android:singleLine="true"
+            android:text="US$250.00"
+            android:textColor="@color/kestrel_ink_2"
+            android:textSize="11.5sp" />
+    </LinearLayout>
+
+    <!-- Column 4: Total (or Daily) % + Absolute -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1.28"
+        android:gravity="end"
+        android:orientation="vertical"
+        android:paddingStart="3dp">
+
+        <TextView
+            android:id="@+id/row_change_pct"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:autoSizeMaxTextSize="13sp"
+            android:autoSizeMinTextSize="10.5sp"
+            android:autoSizeStepGranularity="0.5sp"
+            android:autoSizeTextType="uniform"
+            android:fontFeatureSettings="tnum"
+            android:gravity="end"
+            android:singleLine="true"
+            android:text="↗ +25.00%"
+            android:textColor="@color/kestrel_gain_green"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/row_change_abs"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:autoSizeMaxTextSize="11.5sp"
+            android:autoSizeMinTextSize="9.5sp"
+            android:autoSizeStepGranularity="0.5sp"
+            android:autoSizeTextType="uniform"
+            android:fontFeatureSettings="tnum"
+            android:gravity="end"
+            android:singleLine="true"
+            android:text="+US$500.00"
+            android:textColor="@color/kestrel_gain_green"
+            android:textSize="11.5sp" />
+    </LinearLayout>
+</LinearLayout>

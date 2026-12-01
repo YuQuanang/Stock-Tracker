@@ -4,13 +4,24 @@
  *  1. Rejects cross-site state-changing requests (CSRF) by comparing the
  *     Origin header with the Host header.
  *  2. Requires a valid session cookie for every page and API route except the
- *     login page, the login/logout endpoints, and static assets.
+ *     login page, the login/logout endpoints, static assets, and read-only
+ *     `GET /api/widget/portfolio` requests bearing a valid `widget:read` token.
+ *  3. Transparently slides the 400-day session cookie forward once it is more
+ *     than 7 days old so active users never need to sign in again.
  *
  * Pages redirect to /login; API calls get a 401 JSON response.
  */
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { getSessionCookieName, verifySessionToken } from "@/lib/auth/session";
+import {
+  createSessionToken,
+  getSessionCookieName,
+  getSessionCookieOptions,
+  SESSION_DURATION_SECONDS,
+  shouldRenewSessionToken,
+  verifySessionToken,
+} from "@/lib/auth/session";
+import { verifyWidgetToken } from "@/lib/auth/widget-token";
 
 const PUBLIC_PATHS = new Set(["/login", "/api/auth/login", "/api/auth/logout"]);
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -61,11 +72,24 @@ export function proxy(request: NextRequest) {
     );
   }
 
+  let sessionCookieName: string;
+  let rawSessionCookie: string | undefined;
   let hasValidSession: boolean;
+  let hasValidWidgetBearer = false;
+
   try {
-    hasValidSession = verifySessionToken(
-      request.cookies.get(getSessionCookieName())?.value,
-    );
+    sessionCookieName = getSessionCookieName();
+    rawSessionCookie = request.cookies.get(sessionCookieName)?.value;
+    hasValidSession = verifySessionToken(rawSessionCookie);
+    if (
+      !hasValidSession &&
+      pathname === "/api/widget/portfolio" &&
+      SAFE_METHODS.has(request.method)
+    ) {
+      hasValidWidgetBearer = verifyWidgetToken(
+        request.headers.get("authorization"),
+      );
+    }
   } catch (error) {
     // Most likely a missing or invalid environment variable. Fail closed with
     // a clear message. Variable names are safe to show; values never are.
@@ -91,6 +115,18 @@ export function proxy(request: NextRequest) {
   }
 
   if (hasValidSession) {
+    const response = NextResponse.next();
+    if (shouldRenewSessionToken(rawSessionCookie)) {
+      response.cookies.set(
+        sessionCookieName,
+        createSessionToken(),
+        getSessionCookieOptions(SESSION_DURATION_SECONDS),
+      );
+    }
+    return response;
+  }
+
+  if (hasValidWidgetBearer) {
     return NextResponse.next();
   }
 
@@ -132,4 +168,3 @@ export const config = {
     "/((?!_next/static|_next/image|favicon\\.ico|manifest\\.webmanifest|sw\\.js|apple-icon|icon(?:\\.svg|/|$)|icons/|robots\\.txt).*)",
   ],
 };
-

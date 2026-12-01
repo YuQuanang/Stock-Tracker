@@ -398,7 +398,7 @@ export function SettingsView({
                       handleSaveRiskFreeRate();
                     }
                   }}
-                  className="field-input num h-9.5 w-26 bg-field-bg pl-3 pr-7 text-[13.5px]"
+                  className="field-input num h-9.5 w-26 bg-field-bg pl-3 pr-7 text-[16px] sm:text-[13.5px]"
                 />
                 <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[12.5px] text-ink-2">
                   %
@@ -471,7 +471,7 @@ export function SettingsView({
                     onChange={(e) => setCustomBenchmarkInput(e.target.value)}
                     placeholder="e.g. SPY"
                     aria-label="Custom default benchmark symbol"
-                    className="field-input h-9.5 w-28 bg-field-bg px-2.5 text-[13px] uppercase"
+                    className="field-input h-9.5 w-28 bg-field-bg px-2.5 text-[16px] uppercase sm:text-[13px]"
                   />
                   <Button
                     variant="secondary"
@@ -879,7 +879,7 @@ export function SettingsView({
                   placeholder="DELETE ALL DATA"
                   aria-label="Confirmation text"
                   autoFocus
-                  className="field-input h-10 w-full bg-field-bg text-[14px] focus:border-loss"
+                  className="field-input h-10 w-full bg-field-bg text-[16px] focus:border-loss sm:text-[14px]"
                 />
 
                 {deleteError && (

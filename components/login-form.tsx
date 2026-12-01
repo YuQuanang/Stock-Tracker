@@ -77,7 +77,7 @@ export function LoginForm({ nextPath }: LoginFormProps) {
         aria-invalid={errorMessage !== null}
         aria-describedby={errorMessage !== null ? "login-error" : undefined}
         placeholder="Password"
-        className="field-input h-11 px-3.5 text-[14px]"
+        className="field-input h-11 px-3.5 text-[16px] sm:text-[14px]"
       />
 
       {errorMessage !== null && (

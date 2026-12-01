@@ -18,6 +18,9 @@ export function SignOutButton({ iconOnly = false, className = "" }: SignOutButto
     setIsSigningOut(true);
     try {
       await fetch("/api/auth/logout", { method: "POST" });
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event("kestrel:widget-logout"));
+      }
     } finally {
       router.replace("/login");
       router.refresh();

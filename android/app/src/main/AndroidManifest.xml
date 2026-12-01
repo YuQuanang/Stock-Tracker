@@ -26,6 +26,41 @@
 
         </activity>
 
+        <!-- Portfolio Picker Bottom Sheet for Home Screen Widget -->
+        <activity
+            android:name=".widget.PortfolioWidgetConfigureActivity"
+            android:label="@string/widget_name"
+            android:theme="@style/AppTheme.WidgetConfigureSheet"
+            android:excludeFromRecents="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <!-- Passive 4-Wide Home Screen Portfolio Widget -->
+        <receiver
+            android:name=".widget.PortfolioWidgetProvider"
+            android:label="@string/widget_name"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="app.kestrel.folio.widget.ACTION_MANUAL_REFRESH" />
+                <action android:name="app.kestrel.folio.widget.ACTION_TOGGLE_CHANGE_MODE" />
+                <action android:name="app.kestrel.folio.widget.ACTION_SORT_VALUE" />
+                <action android:name="app.kestrel.folio.widget.ACTION_SORT_SHARES" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/portfolio_widget_info" />
+        </receiver>
+
+        <!-- Scrollable Holdings RemoteViewsService -->
+        <service
+            android:name=".widget.HoldingsWidgetService"
+            android:permission="android.permission.BIND_REMOTEVIEWS"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

@@ -1,12 +1,17 @@
 /**
- * Session tokens for the single-user gate.
+ * Persistent sliding session tokens for the single-user gate.
  *
  * A token is `<payload>.<signature>` where:
- *   payload   = base64url(JSON { exp, ver })
+ *   payload   = base64url(JSON { iat, exp, ver })
  *   signature = base64url(HMAC-SHA256(payload, SESSION_SECRET))
  *
  * `ver` is a fingerprint of the configured password. Changing the password
  * therefore invalidates every existing session automatically.
+ *
+ * Sessions last 400 days (the RFC 6265bis / Chromium persistent cookie ceiling)
+ * and automatically slide forward in `proxy.ts` after 7 days so active users
+ * never need to sign in again unless they explicitly sign out or rotate the
+ * app password.
  *
  * This file has no database access so it can be used from proxy.ts as well
  * as from route handlers.
@@ -14,17 +19,11 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { getEnv } from "@/lib/env";
 
-/** Sessions last 1 day (24 hours) and expire each new Singapore calendar day. */
-export const SESSION_DURATION_SECONDS = 60 * 60 * 24;
+/** Persistent session lifetime: 400 days (maximum allowed browser cookie Max-Age). */
+export const SESSION_DURATION_SECONDS = 60 * 60 * 24 * 400;
 
-function getSingaporeCalendarDay(nowMilliseconds: number): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Singapore",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date(nowMilliseconds));
-}
+/** Slide the 400-day expiry window forward once a token is at least 7 days old. */
+export const SESSION_RENEW_AFTER_SECONDS = 60 * 60 * 24 * 7;
 
 const DEVELOPMENT_ONLY_SECRET =
   "folio-development-only-secret-do-not-use-in-production-0123456789";
@@ -38,7 +37,7 @@ export function getSessionCookieName(): string {
   return getEnv().NODE_ENV === "production" ? "__Host-folio_session" : "folio_session";
 }
 
-function getSigningSecret(): string {
+export function getSigningSecret(): string {
   const configured = getEnv().SESSION_SECRET;
   if (configured !== undefined) {
     return configured;
@@ -48,74 +47,113 @@ function getSigningSecret(): string {
 }
 
 /** Short fingerprint of the configured password material (never the password). */
-function getPasswordVersion(): string {
+export function getPasswordVersion(): string {
   const env = getEnv();
   const material = env.APP_PASSWORD_HASH ?? env.APP_PASSWORD ?? "";
   return createHash("sha256").update(material).digest("hex").slice(0, 16);
 }
 
-function sign(payload: string): Buffer {
+export function signHmacPayload(payload: string): Buffer {
   return createHmac("sha256", getSigningSecret()).update(payload).digest();
 }
 
+export function verifyHmacSignature(
+  encodedPayload: string,
+  encodedSignature: string,
+): boolean {
+  const providedSignature = Buffer.from(encodedSignature, "base64url");
+  const expectedSignature = signHmacPayload(encodedPayload);
+  return (
+    providedSignature.length === expectedSignature.length &&
+    timingSafeEqual(providedSignature, expectedSignature)
+  );
+}
+
 interface SessionPayload {
+  scope?: string; // absent or "session" (rejects "widget:read" tokens)
+  iat?: number; // issued-at, seconds since the Unix epoch
   exp: number; // expiry, seconds since the Unix epoch
-  day: string; // YYYY-MM-DD in Asia/Singapore so user logs in once each day
   ver: string; // password fingerprint
 }
 
 export function createSessionToken(nowMilliseconds: number = Date.now()): string {
+  const nowSeconds = Math.floor(nowMilliseconds / 1000);
   const payload: SessionPayload = {
-    exp: Math.floor(nowMilliseconds / 1000) + SESSION_DURATION_SECONDS,
-    day: getSingaporeCalendarDay(nowMilliseconds),
+    scope: "session",
+    iat: nowSeconds,
+    exp: nowSeconds + SESSION_DURATION_SECONDS,
     ver: getPasswordVersion(),
   };
   const encodedPayload = Buffer.from(JSON.stringify(payload)).toString("base64url");
-  const signature = sign(encodedPayload).toString("base64url");
+  const signature = signHmacPayload(encodedPayload).toString("base64url");
   return `${encodedPayload}.${signature}`;
 }
 
-/** Returns true only for an untampered, unexpired token for the current day and password. */
-export function verifySessionToken(
+function parseVerifiedSessionPayload(
   token: string | undefined,
-  nowMilliseconds: number = Date.now(),
-): boolean {
+  nowMilliseconds: number,
+): SessionPayload | null {
   if (token === undefined || token === "") {
-    return false;
+    return null;
   }
 
   const parts = token.split(".");
   if (parts.length !== 2) {
-    return false;
+    return null;
   }
   const [encodedPayload, encodedSignature] = parts;
-
-  const providedSignature = Buffer.from(encodedSignature, "base64url");
-  const expectedSignature = sign(encodedPayload);
-  const signatureMatches =
-    providedSignature.length === expectedSignature.length &&
-    timingSafeEqual(providedSignature, expectedSignature);
-  if (!signatureMatches) {
-    return false;
+  if (!verifyHmacSignature(encodedPayload, encodedSignature)) {
+    return null;
   }
 
   let payload: SessionPayload;
   try {
     payload = JSON.parse(Buffer.from(encodedPayload, "base64url").toString("utf8"));
   } catch {
-    return false;
+    return null;
   }
 
+  // Reject tokens minted for non-session scopes (such as `widget:read`).
+  if (payload.scope !== undefined && payload.scope !== "session") {
+    return null;
+  }
+
+  const nowSeconds = Math.floor(nowMilliseconds / 1000);
   const isNotExpired =
-    typeof payload.exp === "number" && payload.exp > Math.floor(nowMilliseconds / 1000);
-  const isSameDay =
-    typeof payload.day === "string" &&
-    payload.day === getSingaporeCalendarDay(nowMilliseconds);
+    typeof payload.exp === "number" && payload.exp > nowSeconds;
   const passwordUnchanged = payload.ver === getPasswordVersion();
-  return isNotExpired && isSameDay && passwordUnchanged;
+  if (!isNotExpired || !passwordUnchanged) {
+    return null;
+  }
+  return payload;
 }
 
-/** Cookie attributes shared by login (set) and logout (clear). */
+/** Returns true only for an untampered, unexpired token matching the current password. */
+export function verifySessionToken(
+  token: string | undefined,
+  nowMilliseconds: number = Date.now(),
+): boolean {
+  return parseVerifiedSessionPayload(token, nowMilliseconds) !== null;
+}
+
+/**
+ * Returns true when `token` is valid AND at least `SESSION_RENEW_AFTER_SECONDS`
+ * have elapsed since it was issued (or fewer than `400 - 7` days remain).
+ */
+export function shouldRenewSessionToken(
+  token: string | undefined,
+  nowMilliseconds: number = Date.now(),
+): boolean {
+  const payload = parseVerifiedSessionPayload(token, nowMilliseconds);
+  if (payload === null) {
+    return false;
+  }
+  const nowSeconds = Math.floor(nowMilliseconds / 1000);
+  const remainingSeconds = payload.exp - nowSeconds;
+  return remainingSeconds <= SESSION_DURATION_SECONDS - SESSION_RENEW_AFTER_SECONDS;
+}
+
+/** Cookie attributes shared by login (set), sliding renewal, and logout (clear). */
 export function getSessionCookieOptions(maxAgeSeconds: number) {
   return {
     httpOnly: true,
@@ -125,4 +163,3 @@ export function getSessionCookieOptions(maxAgeSeconds: number) {
     maxAge: maxAgeSeconds,
   };
 }
-

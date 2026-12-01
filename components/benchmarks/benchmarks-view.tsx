@@ -994,12 +994,12 @@ export function BenchmarksView({
               }}
               placeholder="Add ETF or ticker (SPY, VWRA.L)…"
               aria-label="Add custom benchmark ticker"
-              className="field-input h-9.5 pl-9 pr-3 text-[13px]"
+              className="field-input h-9.5 pl-9 pr-3 text-[16px] sm:text-[13px]"
             />
 
             {searchQuery.trim().length > 0 &&
               (searchResults.length > 0 || isSearching) && (
-                <div className="absolute right-0 top-full z-30 mt-1.5 w-full overflow-hidden rounded-[12px] border border-line bg-surface-2 shadow-raised">
+                <div className="absolute right-0 top-full z-30 mt-1.5 max-h-[min(220px,42dvh)] w-full overflow-y-auto overscroll-contain rounded-[12px] border border-line-strong bg-surface-2 shadow-raised sm:max-h-72">
                   {isSearching && searchResults.length === 0 ? (
                     <div className="divide-y divide-line" aria-busy="true">
                       {Array.from({ length: 2 }).map((_, idx) => (
@@ -1015,6 +1015,7 @@ export function BenchmarksView({
                         <li key={match.symbol}>
                           <button
                             type="button"
+                            onMouseDown={(event) => event.preventDefault()}
                             onClick={() =>
                               handleAddCustomBenchmark(match.symbol)
                             }

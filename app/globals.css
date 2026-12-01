@@ -93,7 +93,6 @@
 html {
   background: var(--bg);
   color: var(--ink);
-  scroll-behavior: smooth;
   overflow-x: clip;
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
@@ -101,7 +100,7 @@ html {
 
 @media (max-width: 767px) {
   html {
-    scroll-padding-top: var(--mobile-header-offset, 118px);
+    scroll-padding-top: calc(3.5rem + env(safe-area-inset-top));
   }
 }
 

@@ -21,6 +21,12 @@ export function useVisibilityRefresh(): void {
       if (document.visibilityState === "hidden") {
         return;
       }
+      const suppressUntil = (
+        window as Window & { __kestrelSuppressVisibilityRefreshUntil?: number }
+      ).__kestrelSuppressVisibilityRefreshUntil;
+      if (typeof suppressUntil === "number" && Date.now() < suppressUntil) {
+        return;
+      }
       const now = Date.now();
       if (now - lastRefreshAtRef.current < MIN_REFRESH_INTERVAL_MS) {
         return;

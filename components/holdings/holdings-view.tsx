@@ -1000,7 +1000,7 @@ export function HoldingsView({
               onChange={(event) => setSearchQuery(event.target.value)}
               placeholder="Search ticker or name…"
               aria-label="Search holdings"
-              className="field-input h-9.5 bg-surface pl-9.5 pr-3 text-[14px]"
+              className="field-input h-9.5 bg-surface pl-9.5 pr-3 text-[16px] sm:text-[14px]"
             />
           </div>
         </div>

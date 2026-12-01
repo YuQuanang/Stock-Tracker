@@ -850,14 +850,33 @@ export function WatchlistView({
                 <input
                   type="search"
                   value={searchQuery}
-                  onFocus={() => setIsSearchFocused(true)}
+                  onFocus={() => {
+                    setIsSearchFocused(true);
+                    window.setTimeout(() => {
+                      const box = searchBoxRef.current;
+                      if (!box || window.innerWidth >= 768) {
+                        return;
+                      }
+                      const rect = box.getBoundingClientRect();
+                      const vvHeight =
+                        window.visualViewport?.height ?? window.innerHeight;
+                      // Only scroll if the search input sits right near the keyboard fold;
+                      // when already near the top of the page, keep the page 100% still.
+                      if (rect.bottom > vvHeight - 130) {
+                        window.scrollTo({
+                          top: Math.max(0, window.scrollY + rect.top - 64),
+                          behavior: "smooth",
+                        });
+                      }
+                    }, 220);
+                  }}
                   onChange={(e) => {
                     setSearchQuery(e.target.value);
                     setIsSearchFocused(true);
                   }}
                   placeholder="Search or add ticker (US, SGX, LSE, Crypto)…"
                   aria-label="Search or add symbol to watchlist"
-                  className="field-input h-9.5 w-full bg-surface pl-9.5 pr-8 text-[13.5px]"
+                  className="field-input h-9.5 w-full bg-surface pl-9.5 pr-8 text-[16px] sm:text-[13.5px]"
                 />
                 {isSearchingMarket && (
                   <Loader2
@@ -868,7 +887,7 @@ export function WatchlistView({
                 )}
 
                 {isSearchFocused && searchQuery.trim().length > 0 && (
-                  <div className="absolute left-0 right-0 top-full z-30 mt-1.5 max-h-[380px] overflow-y-auto rounded-[12px] border border-line-strong bg-surface-2 shadow-raised">
+                  <div className="absolute left-0 right-0 top-full z-30 mt-1.5 max-h-[min(240px,45dvh)] overflow-y-auto overscroll-contain rounded-[12px] border border-line-strong bg-surface-2 shadow-raised sm:max-h-[380px]">
                     {/* Section 1: Matching stocks already in this watchlist */}
                     {displayedItems.length > 0 && (
                       <div className="border-b border-line">
@@ -936,6 +955,7 @@ export function WatchlistView({
                                 <button
                                   type="button"
                                   disabled={isAdding}
+                                  onMouseDown={(event) => event.preventDefault()}
                                   onClick={() => void handleQuickAddSymbol(match)}
                                   className="flex w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left text-[13px] transition-colors hover:bg-surface disabled:opacity-60"
                                 >

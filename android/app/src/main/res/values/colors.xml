@@ -3,5 +3,20 @@
     <color name="colorPrimary">#0E1117</color>
     <color name="colorPrimaryDark">#0E1117</color>
     <color name="colorAccent">#5B8DEF</color>
+
+    <!-- Kestrel Dark Graphite Terminal design tokens -->
     <color name="kestrel_bg">#0E1117</color>
+    <color name="kestrel_field_bg">#12161D</color>
+    <color name="kestrel_surface">#161B22</color>
+    <color name="kestrel_surface_2">#1C222B</color>
+    <color name="kestrel_line">#262D38</color>
+    <color name="kestrel_grid">#1F2630</color>
+    <color name="kestrel_ink">#E8ECF1</color>
+    <color name="kestrel_ink_2">#9AA4B2</color>
+    <color name="kestrel_ink_cost">#8B95A5</color>
+    <color name="kestrel_ink_3">#6B7686</color>
+    <color name="kestrel_accent">#5B8DEF</color>
+    <color name="kestrel_gain_green">#22C55E</color>
+    <color name="kestrel_loss_red">#EF4444</color>
+    <color name="kestrel_loss_amber">#F59E0B</color>
 </resources>

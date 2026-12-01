@@ -9,10 +9,17 @@ vi.hoisted(() => {
 
 import { NextRequest } from "next/server";
 import { hashPassword, verifyPasswordHash, constantTimeStringEqual } from "@/lib/auth/password";
-import { createSessionToken, verifySessionToken, SESSION_DURATION_SECONDS } from "@/lib/auth/session";
+import {
+  createSessionToken,
+  verifySessionToken,
+  shouldRenewSessionToken,
+  SESSION_DURATION_SECONDS,
+  SESSION_RENEW_AFTER_SECONDS,
+} from "@/lib/auth/session";
+import { createWidgetToken, verifyWidgetToken } from "@/lib/auth/widget-token";
 import { getSafeNextPath } from "@/lib/auth/safe-next";
 import { sanitizeTrimmedEnvValue } from "@/lib/env";
-import { isSameOriginRequest } from "@/proxy";
+import { isSameOriginRequest, proxy } from "@/proxy";
 
 describe("password hashing", () => {
   it("accepts the right password and rejects a wrong one", async () => {
@@ -43,7 +50,7 @@ describe("password hashing", () => {
   });
 });
 
-describe("session tokens", () => {
+describe("persistent sliding session tokens", () => {
   it("verifies a freshly created token", () => {
     expect(verifySessionToken(createSessionToken())).toBe(true);
   });
@@ -68,30 +75,62 @@ describe("session tokens", () => {
     expect(verifySessionToken(`${token}x`)).toBe(false);
   });
 
-  it("expires after the session duration and on the next Singapore calendar day", () => {
-    const issuedAt = new Date("2026-11-07T00:00:00+08:00").getTime();
+  it("persists seamlessly across days and months without daily midnight expiry", () => {
+    const issuedAt = new Date("2026-11-07T22:00:00+08:00").getTime();
     const token = createSessionToken(issuedAt);
+
+    // Still valid the next morning, 30 days later, and 399 days later
+    const nextMorning = new Date("2026-11-08T08:00:00+08:00").getTime();
+    const thirtyDaysLater = issuedAt + 30 * 24 * 60 * 60 * 1000;
     const justBeforeExpiry = issuedAt + (SESSION_DURATION_SECONDS - 5) * 1000;
     const justAfterExpiry = issuedAt + (SESSION_DURATION_SECONDS + 5) * 1000;
+
+    expect(verifySessionToken(token, nextMorning)).toBe(true);
+    expect(verifySessionToken(token, thirtyDaysLater)).toBe(true);
     expect(verifySessionToken(token, justBeforeExpiry)).toBe(true);
     expect(verifySessionToken(token, justAfterExpiry)).toBe(false);
+  });
 
-    // A login at 10pm SGT stays valid through 11:59pm SGT that same day,
-    // and requires logging in again on the next day at 8am SGT.
-    const lateEvening = new Date("2026-11-07T22:00:00+08:00").getTime();
-    const eveningToken = createSessionToken(lateEvening);
+  it("flags tokens older than 7 days for sliding renewal", () => {
+    const issuedAt = new Date("2026-12-01T10:00:00+08:00").getTime();
+    const token = createSessionToken(issuedAt);
+
+    expect(shouldRenewSessionToken(token, issuedAt + 60_000)).toBe(false);
     expect(
-      verifySessionToken(
-        eveningToken,
-        new Date("2026-11-07T23:59:00+08:00").getTime(),
+      shouldRenewSessionToken(
+        token,
+        issuedAt + (SESSION_RENEW_AFTER_SECONDS + 10) * 1000,
       ),
     ).toBe(true);
-    expect(
-      verifySessionToken(
-        eveningToken,
-        new Date("2026-11-08T08:00:00+08:00").getTime(),
-      ),
-    ).toBe(false);
+  });
+});
+
+describe("scoped read-only widget tokens", () => {
+  it("authorizes GET /api/widget/portfolio while blocking other routes", () => {
+    const widgetToken = createWidgetToken();
+    expect(verifyWidgetToken(widgetToken)).toBe(true);
+    expect(verifyWidgetToken(`Bearer ${widgetToken}`)).toBe(true);
+    // Session token is NOT a valid widget token and vice versa
+    expect(verifyWidgetToken(createSessionToken())).toBe(false);
+    expect(verifySessionToken(widgetToken)).toBe(false);
+
+    const allowedReq = new NextRequest(
+      "https://kestrel-tracker.vercel.app/api/widget/portfolio?portfolioId=all",
+      {
+        method: "GET",
+        headers: { authorization: `Bearer ${widgetToken}` },
+      },
+    );
+    expect(proxy(allowedReq).status).toBe(200);
+
+    const blockedWriteReq = new NextRequest(
+      "https://kestrel-tracker.vercel.app/api/transactions",
+      {
+        method: "GET",
+        headers: { authorization: `Bearer ${widgetToken}` },
+      },
+    );
+    expect(proxy(blockedWriteReq).status).toBe(401);
   });
 });
 
@@ -164,4 +203,3 @@ describe("isSameOriginRequest and env sanitization", () => {
     expect(sanitizeTrimmedEnvValue("   ")).toBeUndefined();
   });
 });
-

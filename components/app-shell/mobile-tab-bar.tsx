@@ -10,6 +10,7 @@ import {
   Menu,
   type LucideIcon,
 } from "lucide-react";
+import { useVirtualKeyboardOpen } from "@/hooks/use-virtual-keyboard";
 
 interface PrimaryTabItem {
   href: string;
@@ -38,6 +39,7 @@ interface MobileTabBarProps {
  */
 export function MobileTabBar({ isMenuOpen, onOpenMenu }: MobileTabBarProps) {
   const pathname = usePathname();
+  const isKeyboardOpen = useVirtualKeyboardOpen();
   const isSecondaryRouteActive = SECONDARY_MENU_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
@@ -46,7 +48,10 @@ export function MobileTabBar({ isMenuOpen, onOpenMenu }: MobileTabBarProps) {
   return (
     <nav
       aria-label="Primary mobile navigation"
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
+      aria-hidden={isKeyboardOpen || undefined}
+      className={`fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] transition-transform duration-150 ease-out md:hidden ${
+        isKeyboardOpen ? "pointer-events-none translate-y-full" : "translate-y-0"
+      }`}
     >
       <ul className="grid h-14 grid-cols-5 items-stretch px-1">
         {PRIMARY_MOBILE_TABS.map(({ href, label, Icon }) => {
