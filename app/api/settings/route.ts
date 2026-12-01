@@ -22,6 +22,14 @@ const patchSettingsSchema = z.object({
         .uuid("Default portfolio must be 'all' or a valid portfolio ID."),
     ])
     .optional(),
+  holdingsSort: z
+    .string()
+    .trim()
+    .regex(
+      /^(default|symbol|shares|price|value|dayChange|unrealized|totalReturn|weight):(asc|desc)$/,
+      "Invalid holdings sort format.",
+    )
+    .optional(),
   costBasisMethod: z.enum(["FIFO"]).optional(),
   dividendMode: z.enum(["cash", "shares"]).optional(),
   theme: z.enum(["system", "light", "dark"]).optional(),

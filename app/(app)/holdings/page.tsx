@@ -19,6 +19,7 @@ export default async function HoldingsPage() {
       <HoldingsView
         portfolios={snapshot.portfolios}
         defaultPortfolioId={snapshot.defaultPortfolioId}
+        initialHoldingsSort={snapshot.holdingsSort}
         buckets={snapshot.buckets}
         initialQuotes={snapshot.initialQuotes}
         initialFxUsdToSgd={snapshot.initialFxUsdToSgd}

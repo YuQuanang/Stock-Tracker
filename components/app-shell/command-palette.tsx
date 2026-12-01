@@ -86,7 +86,7 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
     <AnimatePresence>
       {isOpen && (
         <motion.div
-          className="fixed inset-0 z-50 flex items-start justify-center bg-[#0E1117]/80 px-4 pt-[15vh]"
+          className="fixed inset-0 z-50 flex items-start justify-center bg-[#0E1117]/80 px-4 pt-[max(12vh,calc(env(safe-area-inset-top)+1rem))]"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -141,7 +141,7 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
                     aria-selected={isHighlighted}
                     onMouseEnter={() => setHighlightedIndex(index)}
                     onClick={() => goTo(href)}
-                    className={`flex h-10 cursor-pointer items-center gap-3 rounded-[10px] px-3 text-[14px] ${
+                    className={`flex min-h-11 sm:h-10 cursor-pointer items-center gap-3 rounded-[10px] px-3 text-[14px] ${
                       isHighlighted ? "bg-surface-2 text-ink" : "text-ink-2"
                     }`}
                   >

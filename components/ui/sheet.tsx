@@ -43,10 +43,18 @@ export function Sheet({
         onClose();
       }
     }
+    function handleBackRequest(event: Event): void {
+      if (!event.defaultPrevented) {
+        event.preventDefault();
+        onClose();
+      }
+    }
     window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("kestrel:back-request", handleBackRequest);
     return () => {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("kestrel:back-request", handleBackRequest);
     };
   }, [isOpen, onClose]);
 
@@ -107,14 +115,28 @@ export function Sheet({
                 type="button"
                 onClick={onClose}
                 aria-label="Close"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border border-line bg-surface-2 text-ink-2 transition-colors hover:text-ink"
+                className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-[10px] border border-line bg-surface-2 text-ink-2 transition-colors hover:text-ink sm:h-8 sm:w-8"
               >
                 <X size={16} strokeWidth={2} aria-hidden="true" />
               </button>
             </div>
 
             {/* Scrollable Sheet Body */}
-            <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-5">
+            <div
+              onFocusCapture={(event) => {
+                const target = event.target;
+                if (
+                  target instanceof HTMLInputElement ||
+                  target instanceof HTMLTextAreaElement ||
+                  target instanceof HTMLSelectElement
+                ) {
+                  window.setTimeout(() => {
+                    target.scrollIntoView({ block: "nearest", behavior: "smooth" });
+                  }, 220);
+                }
+              }}
+              className="flex-1 overflow-y-auto overscroll-contain px-5 py-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-5"
+            >
               {children}
             </div>
           </motion.div>

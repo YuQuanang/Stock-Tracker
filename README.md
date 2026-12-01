@@ -93,8 +93,33 @@ Open [http://localhost:3000](http://localhost:3000).
 | `APP_PASSWORD` | Dev only* | Plain-text local password alternative (ignored if `APP_PASSWORD_HASH` is set). |
 | `SESSION_SECRET` | Production | Random signing secret (at least 32 characters) for session cookies. |
 | `FINNHUB_API_KEY` | Optional | Free Finnhub API key used as a fallback US quote provider. |
+| `CAPACITOR_SERVER_URL` | Optional (APK) | Server URL loaded by the Android APK. Defaults to `http://10.0.2.2:3000` (emulator → localhost); set to your live `https://...vercel.app` URL before building a production APK. |
 
 *\*Provide either `APP_PASSWORD_HASH` or `APP_PASSWORD`.*
+
+---
+
+## Android APK (Capacitor)
+
+Kestrel packages a native Android wrapper (`android/`, Capacitor 8) that connects directly to your hosted Next.js + Turso deployment so both the website and the Android app share the exact same database, API routes, theme, charts, and animations in real time.
+
+### Build & Run Locally (Android Emulator)
+
+1. Start the Next.js server (`npm run dev` or `npm run build && npm run start`).
+2. Leave `CAPACITOR_SERVER_URL` unset in `.env.local` (defaults to `http://10.0.2.2:3000`) and build the debug APK:
+   ```bash
+   npm run android:apk
+   ```
+   Output: `dist/kestrel-debug.apk`
+
+### Build Signed Production APK (Connected to Vercel)
+
+1. Set `CAPACITOR_SERVER_URL=https://<your-deployment>.vercel.app` in `.env.local`.
+2. Build the signed release APK:
+   ```bash
+   npm run android:apk:release
+   ```
+   Output: `dist/kestrel-release.apk` (ready to transfer and install on your Android phone).
 
 ---
 
@@ -125,6 +150,9 @@ Open [http://localhost:3000](http://localhost:3000).
 | `npm run db:generate` | Generate Drizzle SQLite migrations into `db/migrations-sqlite/` |
 | `npm run db:migrate` | Apply migrations from `db/migrations-sqlite/` to Turso or `.data/kestrel.db` |
 | `npm run hash-password` | Generate a scrypt `APP_PASSWORD_HASH` for authentication |
+| `npm run android:sync` | Sync `CAPACITOR_SERVER_URL` and web fallback assets into `android/` |
+| `npm run android:apk` | Build debug Android APK (`dist/kestrel-debug.apk`) |
+| `npm run android:apk:release` | Build signed release Android APK (`dist/kestrel-release.apk`) |
 
 ---
 

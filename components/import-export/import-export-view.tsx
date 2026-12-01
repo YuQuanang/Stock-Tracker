@@ -21,6 +21,11 @@ import { ButtonLink } from "@/components/ui/button-link";
 import { getButtonClasses } from "@/components/ui/button-styles";
 import { Card } from "@/components/ui/card";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import {
+  downloadFromApiUrl,
+  downloadTextContent,
+  isNativeMobileApp,
+} from "@/lib/client/download-file";
 import { writeRejectedRowsCsv } from "@/lib/csv/msp-writer";
 import type {
   CsvCommitResult,
@@ -194,16 +199,31 @@ export function ImportExportView({
       preview.headers,
       preview.rejectedRows,
     );
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
     const baseName = (selectedFilename ?? "import").replace(/\.csv$/i, "");
-    anchor.href = url;
-    anchor.download = `${baseName}-rejected-rows.csv`;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    URL.revokeObjectURL(url);
+    void downloadTextContent({
+      content: csvContent,
+      filename: `${baseName}-rejected-rows.csv`,
+      mimeType: "text/csv;charset=utf-8;",
+    }).catch(() => {
+      setErrorMessage("Unable to export rejected rows CSV.");
+    });
+  }
+
+  function handleExportLinkClick(
+    event: React.MouseEvent<HTMLAnchorElement>,
+    url: string,
+    fallbackFilename: string,
+  ) {
+    if (!isNativeMobileApp()) {
+      return;
+    }
+    event.preventDefault();
+    setErrorMessage(null);
+    void downloadFromApiUrl(url, fallbackFilename).catch((err) => {
+      setErrorMessage(
+        err instanceof Error ? err.message : "Unable to export file on device.",
+      );
+    });
   }
 
   async function handleCommitImport() {
@@ -439,6 +459,13 @@ export function ImportExportView({
             <div className="mt-3 sm:mt-0">
               <a
                 href="/api/import-export/export?format=template"
+                onClick={(event) =>
+                  handleExportLinkClick(
+                    event,
+                    "/api/import-export/export?format=template",
+                    "kestrel-template.csv",
+                  )
+                }
                 className={getButtonClasses("secondary", "w-full sm:w-auto")}
               >
                 <FileSpreadsheet className="h-4 w-4" />
@@ -629,7 +656,7 @@ export function ImportExportView({
               </div>
 
               {/* Desktop table */}
-              <div className="hidden overflow-hidden rounded-[12px] border border-line sm:block">
+              <div className="hidden overflow-x-auto rounded-[12px] border border-line sm:block">
                 <table className="w-full border-collapse text-left text-[13.5px]">
                   <thead>
                     <tr className="border-b border-line bg-field-bg text-[12px] font-medium text-ink-2">
@@ -901,6 +928,13 @@ export function ImportExportView({
             <div className="mt-4">
               <a
                 href={`/api/import-export/export?format=msp${portfolioQueryParam}`}
+                onClick={(event) =>
+                  handleExportLinkClick(
+                    event,
+                    `/api/import-export/export?format=msp${portfolioQueryParam}`,
+                    "MSP-Portfolios.csv",
+                  )
+                }
                 className={getButtonClasses("secondary", "w-full")}
               >
                 <ArrowDownToLine className="h-4 w-4" />
@@ -924,6 +958,13 @@ export function ImportExportView({
             <div className="mt-4">
               <a
                 href="/api/import-export/export?format=backup"
+                onClick={(event) =>
+                  handleExportLinkClick(
+                    event,
+                    "/api/import-export/export?format=backup",
+                    "kestrel-backup.json",
+                  )
+                }
                 className={getButtonClasses("secondary", "w-full")}
               >
                 <ArrowDownToLine className="h-4 w-4" />
@@ -947,6 +988,13 @@ export function ImportExportView({
             <div className="mt-4">
               <a
                 href={`/api/import-export/export?format=clean${portfolioQueryParam}`}
+                onClick={(event) =>
+                  handleExportLinkClick(
+                    event,
+                    `/api/import-export/export?format=clean${portfolioQueryParam}`,
+                    "kestrel-clean.csv",
+                  )
+                }
                 className={getButtonClasses("secondary", "w-full")}
               >
                 <ArrowDownToLine className="h-4 w-4" />

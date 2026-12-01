@@ -2,6 +2,7 @@
 
 import { MotionConfig } from "framer-motion";
 import { useEffect, type ReactNode } from "react";
+import { NativeBridge } from "@/components/app-shell/native-bridge";
 
 /**
  * App-wide client providers.
@@ -24,7 +25,8 @@ export function Providers({ children }: { children: ReactNode }) {
     const isLocalhost =
       window.location.hostname === "localhost" ||
       window.location.hostname === "127.0.0.1" ||
-      window.location.hostname === "::1";
+      window.location.hostname === "::1" ||
+      window.location.hostname === "10.0.2.2";
 
     if (process.env.NODE_ENV !== "production" || isLocalhost) {
       navigator.serviceWorker
@@ -58,5 +60,10 @@ export function Providers({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  return <MotionConfig reducedMotion="user">{children}</MotionConfig>;
+  return (
+    <MotionConfig reducedMotion="user">
+      <NativeBridge />
+      {children}
+    </MotionConfig>
+  );
 }

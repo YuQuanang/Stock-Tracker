@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>Kestrel</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0e1117;
+        --surface: #161b22;
+        --surface-2: #1c222b;
+        --line: #262d38;
+        --ink: #e8ecf1;
+        --ink-2: #9aa4b2;
+        --accent: #5b8def;
+        --accent-ink: #0e1117;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: ui-sans-serif, system-ui, -apple-system, Roboto, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      main {
+        min-height: 100dvh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: max(1.5rem, env(safe-area-inset-top)) 1.25rem
+          max(1.5rem, env(safe-area-inset-bottom));
+      }
+      .card {
+        width: 100%;
+        max-width: 380px;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 1.75rem 1.5rem;
+        text-align: center;
+      }
+      .logo {
+        width: 48px;
+        height: 48px;
+        margin: 0 auto 1rem;
+        display: block;
+      }
+      h1 {
+        margin: 0;
+        font-size: 18px;
+        font-weight: 600;
+        letter-spacing: -0.015em;
+      }
+      p {
+        margin: 0.625rem 0 1.25rem;
+        font-size: 13.5px;
+        line-height: 1.5;
+        color: var(--ink-2);
+      }
+      button {
+        width: 100%;
+        min-height: 44px;
+        border: none;
+        border-radius: 10px;
+        background: var(--accent);
+        color: var(--accent-ink);
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:active {
+        opacity: 0.9;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <section class="card">
+        <svg
+          class="logo"
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 64 64"
+          fill="none"
+          aria-hidden="true"
+        >
+          <rect
+            x="2"
+            y="2"
+            width="60"
+            height="60"
+            rx="14"
+            fill="#0E1117"
+            stroke="#262D38"
+            stroke-width="2"
+          />
+          <path
+            d="M19 45 L30 33 L39 37 L46 19 L46 45 Z"
+            fill="#5B8DEF"
+            fill-opacity="0.14"
+          />
+          <path
+            d="M19 19 V45"
+            stroke="#E8ECF1"
+            stroke-width="5.6"
+            stroke-linecap="round"
+          />
+          <path
+            d="M25 33 L46 19"
+            stroke="#5B8DEF"
+            stroke-width="5.6"
+            stroke-linecap="round"
+          />
+          <path
+            d="M31 29 L45 45"
+            stroke="#E8ECF1"
+            stroke-width="5.6"
+            stroke-linecap="round"
+          />
+          <circle cx="46" cy="19" r="4.6" fill="#22C55E" />
+        </svg>
+        <h1>Unable to reach Kestrel</h1>
+        <p>
+          Check your Wi-Fi or mobile data connection (or confirm your Kestrel
+          server is running), then tap retry.
+        </p>
+        <button id="retry-btn" type="button">Retry Connection</button>
+      </section>
+    </main>
+    <script src="./server-config.js"></script>
+    <script>
+      const params = new URLSearchParams(window.location.search);
+      const target =
+        params.get("target") || window.__KESTREL_SERVER_URL__ || "";
+      function retry() {
+        if (target) {
+          window.location.replace(target);
+        } else {
+          window.location.reload();
+        }
+      }
+      document.getElementById("retry-btn").addEventListener("click", retry);
+      window.addEventListener("online", retry);
+    </script>
+  </body>
+</html>

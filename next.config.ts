@@ -41,6 +41,12 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // Allow Android emulator loopback (10.0.2.2) to load /_next/* dev assets.
+  allowedDevOrigins: ["10.0.2.2"],
+
+  // Hide the floating Next.js dev badge so it never overlaps the mobile bottom tab bar.
+  devIndicators: false,
+
   // Keep @libsql/client external so native/runtime bindings are not bundled.
   serverExternalPackages: ["@libsql/client"],
 

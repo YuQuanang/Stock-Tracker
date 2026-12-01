@@ -84,6 +84,23 @@ const VALID_HOLDINGS_SORT_FIELDS = new Set<SortField>([
   "weight",
 ]);
 
+function parseHoldingsSortToken(
+  raw: string | undefined | null,
+): { field: SortField; direction: SortDirection } | null {
+  if (!raw) {
+    return null;
+  }
+  const [field, direction] = raw.split(":");
+  if (
+    field &&
+    VALID_HOLDINGS_SORT_FIELDS.has(field as SortField) &&
+    (direction === "asc" || direction === "desc")
+  ) {
+    return { field: field as SortField, direction };
+  }
+  return null;
+}
+
 function persistHoldingsSort(field: SortField, direction: SortDirection): void {
   try {
     if (typeof window !== "undefined" && window.localStorage) {
@@ -95,11 +112,21 @@ function persistHoldingsSort(field: SortField, direction: SortDirection): void {
   } catch {
     // Ignore storage quota or private-mode localStorage errors
   }
+  if (typeof fetch === "function") {
+    void fetch("/api/settings", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ holdingsSort: `${field}:${direction}` }),
+    }).catch(() => {
+      // Best-effort server sync; localStorage already holds local fallback.
+    });
+  }
 }
 
 interface HoldingsViewProps {
   portfolios: Portfolio[];
   defaultPortfolioId?: string;
+  initialHoldingsSort?: string;
   buckets: SerializedFifoBucket[];
   initialQuotes: Record<string, ResolvedInstrumentQuote>;
   initialFxUsdToSgd: ExchangeRateSnapshot | null;
@@ -135,6 +162,7 @@ function FlashText({
 export function HoldingsView({
   portfolios,
   defaultPortfolioId = "all",
+  initialHoldingsSort,
   buckets,
   initialQuotes,
   initialFxUsdToSgd,
@@ -147,18 +175,31 @@ export function HoldingsView({
     [portfolios],
   );
 
+  const parsedServerSort = parseHoldingsSortToken(initialHoldingsSort);
   const [selectedPortfolioId, setSelectedPortfolioId] =
     useState<string>(defaultPortfolioId);
   const [activeDefaultPortfolioId, setActiveDefaultPortfolioId] =
     useState<string>(defaultPortfolioId);
   const [activeTab, setActiveTab] = useState<PositionTab>("open");
-  const [sortField, setSortField] = useState<SortField>("default");
-  const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
+  const [sortField, setSortField] = useState<SortField>(
+    parsedServerSort?.field ?? "default",
+  );
+  const [sortDirection, setSortDirection] = useState<SortDirection>(
+    parsedServerSort?.direction ?? "desc",
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const [editHoldingTarget, setEditHoldingTarget] =
     useState<EditHoldingTarget | null>(null);
 
   useEffect(() => {
+    const serverSort = parseHoldingsSortToken(initialHoldingsSort);
+    if (serverSort && (serverSort.field !== "default" || serverSort.direction !== "desc")) {
+      queueMicrotask(() => {
+        setSortField(serverSort.field);
+        setSortDirection(serverSort.direction);
+      });
+      return;
+    }
     try {
       const raw = window.localStorage?.getItem(HOLDINGS_SORT_STORAGE_KEY);
       if (!raw) return;
@@ -182,7 +223,7 @@ export function HoldingsView({
     } catch {
       // Ignore malformed or blocked localStorage entries
     }
-  }, []);
+  }, [initialHoldingsSort]);
   const [isTxSheetOpen, setIsTxSheetOpen] = useState(false);
   const [isPortfolioSheetOpen, setIsPortfolioSheetOpen] = useState(false);
 
@@ -873,49 +914,78 @@ export function HoldingsView({
         />
 
         <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-          <div className="relative sm:w-[195px]">
-            <select
-              aria-label="Sort holdings"
-              value={sortField}
-              onChange={(event) => {
-                const nextField = event.target.value as SortField;
-                applySortPreference(
-                  nextField,
-                  nextField === "symbol" ? "asc" : "desc",
-                );
-              }}
-              className="field-input h-9.5 appearance-none bg-surface pr-8 text-[13.5px]"
-            >
-              <option value="default">
-                {activeTab === "open"
-                  ? "Sort: Default (Value)"
-                  : "Sort: Default (Realized)"}
-              </option>
-              <option value="value">
-                {activeTab === "open" ? "Sort: Market value" : "Sort: Dividends"}
-              </option>
-              <option value="unrealized">
-                {activeTab === "open"
-                  ? "Sort: Unrealized P&L"
-                  : "Sort: Realized P&L"}
-              </option>
-              <option value="totalReturn">Sort: Total return</option>
-              <option value="dayChange">Sort: Day change</option>
-              <option value="price">Sort: Price</option>
-              <option value="shares">
-                {activeTab === "open" ? "Sort: Shares" : "Sort: Closed trades"}
-              </option>
-              {activeTab === "open" && (
-                <option value="weight">Sort: Weight</option>
-              )}
-              <option value="symbol">Sort: Symbol</option>
-            </select>
-            <ChevronDown
-              size={16}
-              strokeWidth={1.9}
-              aria-hidden="true"
-              className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-2"
-            />
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1 sm:w-[195px] sm:flex-none">
+              <select
+                aria-label="Sort holdings"
+                value={sortField}
+                onChange={(event) => {
+                  const nextField = event.target.value as SortField;
+                  applySortPreference(
+                    nextField,
+                    nextField === "symbol" ? "asc" : "desc",
+                  );
+                }}
+                className="field-input h-9.5 appearance-none bg-surface pr-8 text-[13.5px]"
+              >
+                <option value="default">
+                  {activeTab === "open"
+                    ? "Sort: Default (Value)"
+                    : "Sort: Default (Realized)"}
+                </option>
+                <option value="value">
+                  {activeTab === "open" ? "Sort: Market value" : "Sort: Dividends"}
+                </option>
+                <option value="unrealized">
+                  {activeTab === "open"
+                    ? "Sort: Unrealized P&L"
+                    : "Sort: Realized P&L"}
+                </option>
+                <option value="totalReturn">Sort: Total return</option>
+                <option value="dayChange">Sort: Day change</option>
+                <option value="price">Sort: Price</option>
+                <option value="shares">
+                  {activeTab === "open" ? "Sort: Shares" : "Sort: Closed trades"}
+                </option>
+                {activeTab === "open" && (
+                  <option value="weight">Sort: Weight</option>
+                )}
+                <option value="symbol">Sort: Symbol</option>
+              </select>
+              <ChevronDown
+                size={16}
+                strokeWidth={1.9}
+                aria-hidden="true"
+                className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-2"
+              />
+            </div>
+
+            {sortField !== "default" && (
+              <button
+                type="button"
+                onClick={() =>
+                  applySortPreference(
+                    sortField,
+                    sortDirection === "asc" ? "desc" : "asc",
+                  )
+                }
+                aria-label={
+                  sortDirection === "asc"
+                    ? "Sorted ascending, tap to sort descending"
+                    : "Sorted descending, tap to sort ascending"
+                }
+                title={
+                  sortDirection === "asc" ? "Ascending" : "Descending"
+                }
+                className="flex h-9.5 w-9.5 shrink-0 cursor-pointer items-center justify-center rounded-[10px] border border-line bg-surface text-accent transition-colors hover:bg-surface-2"
+              >
+                {sortDirection === "asc" ? (
+                  <ArrowUp size={16} strokeWidth={2} aria-hidden="true" />
+                ) : (
+                  <ArrowDown size={16} strokeWidth={2} aria-hidden="true" />
+                )}
+              </button>
+            )}
           </div>
 
           <div className="relative w-full sm:w-[220px]">

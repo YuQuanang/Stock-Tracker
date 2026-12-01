@@ -58,7 +58,7 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
             animate={{ x: 0 }}
             exit={{ x: "-100%" }}
             transition={springSmooth}
-            className="absolute inset-y-0 left-0 flex w-[280px] max-w-[85vw] flex-col border-r border-line bg-surface px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4"
+            className="absolute inset-y-0 left-0 flex w-[280px] max-w-[85vw] flex-col border-r border-line bg-surface px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]"
           >
             <div className="mb-4 flex h-10 items-center justify-between px-2">
               <Link
@@ -73,7 +73,7 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
                 type="button"
                 onClick={onClose}
                 aria-label="Close menu"
-                className="flex h-8 w-8 items-center justify-center rounded-[10px] text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink"
+                className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-[10px] text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink"
               >
                 <X size={20} strokeWidth={1.75} aria-hidden="true" />
               </button>

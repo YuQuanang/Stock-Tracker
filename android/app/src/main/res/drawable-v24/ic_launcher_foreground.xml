@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Kestrel K-chart mark centered within Android's 66dp adaptive icon safe zone -->
+    <group
+        android:translateX="22"
+        android:translateY="22">
+        <path
+            android:fillColor="#161B22"
+            android:strokeColor="#262D38"
+            android:strokeWidth="2"
+            android:pathData="M16,6L48,6A10,10 0 0,1 58,16L58,48A10,10 0 0,1 48,58L16,58A10,10 0 0,1 6,48L6,16A10,10 0 0,1 16,6Z" />
+        <path
+            android:fillColor="#245B8DEF"
+            android:pathData="M19,45L30,33L39,37L46,19L46,45Z" />
+        <path
+            android:strokeColor="#E8ECF1"
+            android:strokeWidth="5.6"
+            android:strokeLineCap="round"
+            android:pathData="M19,19L19,45" />
+        <path
+            android:strokeColor="#5B8DEF"
+            android:strokeWidth="5.6"
+            android:strokeLineCap="round"
+            android:pathData="M25,33L46,19" />
+        <path
+            android:strokeColor="#E8ECF1"
+            android:strokeWidth="5.6"
+            android:strokeLineCap="round"
+            android:pathData="M31,29L45,45" />
+        <path
+            android:fillColor="#22C55E"
+            android:pathData="M46,19m-4.6,0a4.6,4.6 0 1,0 9.2,0a4.6,4.6 0 1,0 -9.2,0" />
+    </group>
+</vector>

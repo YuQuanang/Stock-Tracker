@@ -1194,7 +1194,7 @@ export function WatchlistView({
                               onOpenModal={() => setSimulatingItem(item)}
                             />
 
-                            <div className="ml-auto flex items-center gap-1">
+                            <div className="ml-auto flex items-center gap-1.5">
                               {canReorder && (
                                 <>
                                   <button
@@ -1204,10 +1204,10 @@ export function WatchlistView({
                                     onClick={() =>
                                       moveItemByOffset(item.instrumentId, -1)
                                     }
-                                    className="cursor-pointer rounded-[8px] p-1.5 text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink disabled:opacity-30"
+                                    className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-[8px] text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink disabled:opacity-30"
                                   >
                                     <ArrowUp
-                                      className="h-3.5 w-3.5"
+                                      className="h-4 w-4"
                                       aria-hidden="true"
                                     />
                                   </button>
@@ -1220,10 +1220,10 @@ export function WatchlistView({
                                     onClick={() =>
                                       moveItemByOffset(item.instrumentId, 1)
                                     }
-                                    className="cursor-pointer rounded-[8px] p-1.5 text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink disabled:opacity-30"
+                                    className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-[8px] text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink disabled:opacity-30"
                                   >
                                     <ArrowDown
-                                      className="h-3.5 w-3.5"
+                                      className="h-4 w-4"
                                       aria-hidden="true"
                                     />
                                   </button>
@@ -1235,7 +1235,7 @@ export function WatchlistView({
                                 title="Simulate & price alerts"
                                 aria-label={`Simulate and alerts for ${formatSymbolForDisplay(item.symbol)}`}
                                 onClick={() => setSimulatingItem(item)}
-                                className="inline-flex cursor-pointer items-center gap-1 rounded-[8px] border border-line bg-surface-2 px-2.5 py-1 text-[12px] font-medium text-ink-2 transition-colors hover:text-ink"
+                                className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-[8px] border border-line bg-surface-2 px-3 text-[12px] font-medium text-ink-2 transition-colors hover:text-ink"
                               >
                                 <Calculator
                                   className="h-3.5 w-3.5"
@@ -1248,7 +1248,7 @@ export function WatchlistView({
                                 <button
                                   type="button"
                                   onClick={() => openConvertToBuy(item)}
-                                  className="inline-flex cursor-pointer items-center gap-1 rounded-[8px] bg-accent/12 px-2.5 py-1 text-[12px] font-medium text-accent transition-colors hover:bg-accent hover:text-accent-ink"
+                                  className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-[8px] bg-accent/12 px-3 text-[12px] font-medium text-accent transition-colors hover:bg-accent hover:text-accent-ink"
                                 >
                                   <ArrowRightLeft
                                     className="h-3.5 w-3.5"
@@ -1263,16 +1263,16 @@ export function WatchlistView({
                                 aria-label={`Remove ${formatSymbolForDisplay(item.symbol)}`}
                                 disabled={isRemoving}
                                 onClick={() => void handleRemoveItem(item)}
-                                className="cursor-pointer rounded-[8px] p-1.5 text-ink-2 transition-colors hover:bg-loss/10 hover:text-loss disabled:opacity-40"
+                                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-[8px] text-ink-2 transition-colors hover:bg-loss/10 hover:text-loss disabled:opacity-40"
                               >
                                 {isRemoving ? (
                                   <Loader2
-                                    className="h-3.5 w-3.5 animate-spin"
+                                    className="h-4 w-4 animate-spin"
                                     aria-hidden="true"
                                   />
                                 ) : (
                                   <Trash2
-                                    className="h-3.5 w-3.5"
+                                    className="h-4 w-4"
                                     aria-hidden="true"
                                   />
                                 )}

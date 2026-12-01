@@ -1082,7 +1082,7 @@ export function BenchmarksView({
                 <table className="w-full border-collapse text-left text-[13px]">
                   <thead>
                     <tr className="border-b border-line whitespace-nowrap text-[12px] font-medium text-ink-2">
-                      <th className="py-2.5 pl-4 pr-2">
+                      <th className="sticky left-0 z-10 bg-surface-2 py-2.5 pl-4 pr-2">
                         Series ({currency}, total return)
                       </th>
                       <th className="px-1 py-2.5 text-right xl:px-1.5">
@@ -1109,7 +1109,7 @@ export function BenchmarksView({
                   </thead>
                   <tbody className="divide-y divide-line">
                     <tr className="bg-accent/8">
-                      <td className="whitespace-nowrap py-3 pl-4 pr-2">
+                      <td className="sticky left-0 z-10 whitespace-nowrap bg-[#1B2433] py-3 pl-4 pr-2">
                         <div className="flex items-center gap-2">
                           <span
                             className="h-2.5 w-2.5 shrink-0 rounded-full bg-accent"
@@ -1151,10 +1151,10 @@ export function BenchmarksView({
                       return (
                         <tr
                           key={bench.symbol}
-                          className="transition-colors hover:bg-surface"
+                          className="group transition-colors hover:bg-surface"
                           title={`total return, dividends reinvested, ${currency}`}
                         >
-                          <td className="max-w-[185px] whitespace-nowrap py-3 pl-4 pr-2">
+                          <td className="sticky left-0 z-10 max-w-[185px] whitespace-nowrap bg-surface-2 py-3 pl-4 pr-2 transition-colors group-hover:bg-surface">
                             <div className="flex min-w-0 items-center gap-2">
                               <span
                                 className="h-2.5 w-2.5 shrink-0 rounded-full"
@@ -1276,7 +1276,7 @@ export function BenchmarksView({
           <table className="w-full min-w-[780px] border-collapse text-left text-[13.5px]">
             <thead>
               <tr className="border-b border-line text-[12px] font-medium text-ink-2">
-                <th className="py-2.5 pl-4 pr-3">Series</th>
+                <th className="sticky left-0 z-10 bg-surface-2 py-2.5 pl-4 pr-3">Series</th>
                 <th className="px-3 py-2.5 text-right">Annualized TWR</th>
                 <th className="px-3 py-2.5 text-right">Cumulative TWR</th>
                 <th className="px-3 py-2.5 text-right">Ann. Spread</th>
@@ -1288,7 +1288,7 @@ export function BenchmarksView({
             </thead>
             <tbody className="divide-y divide-line">
               <tr className="bg-accent/8">
-                <td className="py-3 pl-4 pr-3">
+                <td className="sticky left-0 z-10 bg-[#1B2433] py-3 pl-4 pr-3">
                   <div className="flex items-center gap-2">
                     <span
                       className="h-2.5 w-2.5 shrink-0 rounded-full bg-accent"
@@ -1355,9 +1355,9 @@ export function BenchmarksView({
                 return (
                   <tr
                     key={bench.symbol}
-                    className="transition-colors hover:bg-surface"
+                    className="group transition-colors hover:bg-surface"
                   >
-                    <td className="py-3 pl-4 pr-3">
+                    <td className="sticky left-0 z-10 bg-surface-2 py-3 pl-4 pr-3 transition-colors group-hover:bg-surface">
                       <div className="flex items-center gap-2">
                         <span
                           className="h-2.5 w-2.5 shrink-0 rounded-full"

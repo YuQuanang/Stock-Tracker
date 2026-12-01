@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Kestrel</string>
+    <string name="title_activity_main">Kestrel</string>
+    <string name="package_name">app.kestrel.folio</string>
+    <string name="custom_url_scheme">app.kestrel.folio</string>
+</resources>

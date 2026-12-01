@@ -29,11 +29,15 @@ import {
 import { FxRateBook } from "@/lib/finance/fx";
 import { getOrCreateSettings, LedgerUserError } from "@/lib/services/ledger";
 
+const HOLDINGS_SORT_PATTERN =
+  /^(default|symbol|shares|price|value|dayChange|unrealized|totalReturn|weight):(asc|desc)$/;
+
 export interface UpdateSettingsPatch {
   baseCurrency?: "SGD" | "USD";
   riskFreeRate?: string;
   defaultBenchmark?: string;
   defaultPortfolioId?: string;
+  holdingsSort?: string;
   costBasisMethod?: "FIFO";
   dividendMode?: "cash" | "shares";
   theme?: "system" | "light" | "dark";
@@ -97,6 +101,14 @@ export async function updateSettings(
       }
       updates.defaultPortfolioId = found.id;
     }
+  }
+
+  if (patch.holdingsSort !== undefined) {
+    const cleanedSort = patch.holdingsSort.trim();
+    if (!HOLDINGS_SORT_PATTERN.test(cleanedSort)) {
+      throw new LedgerUserError("Invalid holdings sort preference.", 422);
+    }
+    updates.holdingsSort = cleanedSort;
   }
 
   if (patch.costBasisMethod !== undefined) {

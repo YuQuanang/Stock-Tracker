@@ -71,6 +71,7 @@ import {
 export interface HoldingsPageSnapshot {
   portfolios: Portfolio[];
   defaultPortfolioId: string;
+  holdingsSort: string;
   buckets: SerializedFifoBucket[];
   initialQuotes: Record<string, ResolvedInstrumentQuote>;
   initialFxUsdToSgd: ExchangeRateSnapshot | null;
@@ -559,6 +560,7 @@ export async function getHoldingsPageSnapshot(
   return {
     portfolios,
     defaultPortfolioId,
+    holdingsSort: appSettings.holdingsSort,
     buckets,
     initialQuotes,
     initialFxUsdToSgd: liveFx,

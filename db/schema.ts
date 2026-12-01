@@ -105,6 +105,8 @@ export const settings = sqliteTable(
     defaultBenchmark: text("default_benchmark").notNull().default("VOO"),
     // "all" or a holdings portfolio UUID displayed by default across views.
     defaultPortfolioId: text("default_portfolio_id").notNull().default("all"),
+    // Persisted holdings sort ("<field>:<asc|desc>") shared across Web and Android.
+    holdingsSort: text("holdings_sort").notNull().default("default:desc"),
     costBasisMethod: text("cost_basis_method").notNull().default("FIFO"),
     // How to read the "Shares Owned" field on Dividend rows (see CSV spec 7.4).
     dividendMode: text("dividend_mode", { enum: DIVIDEND_MODES })

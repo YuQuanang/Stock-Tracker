@@ -19,6 +19,7 @@
 
 # production
 /build
+/dist
 
 # misc
 .DS_Store
@@ -34,8 +35,17 @@ yarn-error.log*
 .env*
 !.env.example
 
-# local embedded database (PGlite) and scratch data
+# local embedded SQLite database and scratch data
 /.data
+
+# android / capacitor build outputs & signing keys
+/android/.gradle
+/android/build
+/android/app/build
+/android/capacitor-cordova-android-plugins
+/android/local.properties
+*.jks
+*.keystore
 
 # vercel
 .vercel
