@@ -10,8 +10,12 @@ import {
 interface MarketStatusBadgeProps {
   /** Compact stacked `US` / `SGX` badges for the collapsed desktop sidebar. */
   compact?: boolean;
-  /** `"sidebar"` stacks US & SGX vertically; `"inline"` places them side-by-side on mobile. */
-  layout?: "sidebar" | "inline";
+  /**
+   * `"sidebar"` stacks US & SGX vertically;
+   * `"inline"` places full schedule cards side-by-side on mobile;
+   * `"minimized"` renders a slim single-row status pill while scrolling down.
+   */
+  layout?: "sidebar" | "inline" | "minimized";
 }
 
 let cachedSnapshotMinute = -1;
@@ -113,6 +117,38 @@ export function MarketStatusBadge({
               <StatusDot isOpen={isOpen} />
               <span>{code}</span>
             </div>
+          );
+        })}
+      </div>
+    );
+  }
+
+  if (layout === "minimized") {
+    return (
+      <div
+        role="status"
+        aria-label={overview?.detailLabel ?? "US and SGX market status"}
+        className="inline-flex items-center gap-2 rounded-full border border-line bg-surface-2 px-2.5 py-1 text-[11px] leading-none"
+      >
+        {venues.map(({ code, session }, idx) => {
+          const isOpen = session?.isOpen ?? false;
+          return (
+            <span key={code} className="inline-flex items-center gap-1.5">
+              {idx > 0 && (
+                <span aria-hidden="true" className="text-ink-3">
+                  ·
+                </span>
+              )}
+              <StatusDot isOpen={isOpen} />
+              <span className="font-semibold text-ink">{code}</span>
+              <span
+                className={
+                  isOpen ? "font-medium text-accent" : "font-medium text-ink-3"
+                }
+              >
+                {session ? (isOpen ? "Open" : "Closed") : "…"}
+              </span>
+            </span>
           );
         })}
       </div>

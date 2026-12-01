@@ -26,7 +26,6 @@ export function NativeBridge() {
 
     async function setupNativeListeners() {
       try {
-        await StatusBar.setOverlaysWebView({ overlay: false });
         await StatusBar.setBackgroundColor({ color: "#0E1117" });
         await StatusBar.setStyle({ style: Style.Dark });
       } catch {
