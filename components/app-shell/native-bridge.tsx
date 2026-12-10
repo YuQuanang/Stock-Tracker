@@ -9,27 +9,54 @@ import {
 import { SplashScreen } from "@capacitor/splash-screen";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
-import { GAIN_SCHEME_STORAGE_KEY } from "@/lib/theme";
+import {
+  GAIN_SCHEME_STORAGE_KEY,
+  WIDGET_PORTFOLIO_CHANGE_EVENT,
+  WIDGET_PORTFOLIO_NAME_STORAGE_KEY,
+  WIDGET_PORTFOLIO_STORAGE_KEY,
+} from "@/lib/theme";
 
-interface KestrelWidgetPlugin {
+export interface KestrelWidgetPlugin {
   syncCredentials(options: {
     serverUrl: string;
     widgetToken: string;
     gainScheme: string;
+    widgetPortfolioId?: string;
+    widgetPortfolioName?: string;
   }): Promise<void>;
+  setWidgetPortfolio(options: {
+    portfolioId: string;
+    portfolioName: string;
+  }): Promise<{ hydrated?: boolean }>;
+  getWidgetPortfolio(): Promise<{
+    portfolioId?: string;
+    portfolioName?: string;
+  }>;
   syncGainScheme(options: { gainScheme: string }): Promise<void>;
   refreshWidgets(): Promise<void>;
   clearCredentials(): Promise<void>;
   consumePendingRoute(): Promise<{ path?: string | null }>;
 }
 
-const KestrelWidget = registerPlugin<KestrelWidgetPlugin>("KestrelWidget");
+export const KestrelWidget =
+  registerPlugin<KestrelWidgetPlugin>("KestrelWidget");
 
 function readActiveGainScheme(): string {
   try {
     return window.localStorage.getItem(GAIN_SCHEME_STORAGE_KEY) || "green-up";
   } catch {
     return "green-up";
+  }
+}
+
+function readStoredWidgetPortfolio(): { id: string; name: string } {
+  try {
+    const id = window.localStorage.getItem(WIDGET_PORTFOLIO_STORAGE_KEY) || "";
+    const name =
+      window.localStorage.getItem(WIDGET_PORTFOLIO_NAME_STORAGE_KEY) || "";
+    return { id, name };
+  } catch {
+    return { id: "", name: "" };
   }
 }
 
@@ -77,10 +104,17 @@ export function NativeBridge() {
           hasSyncedWidgetAuthRef.current = false;
           return;
         }
+        const storedWidgetPortfolio = readStoredWidgetPortfolio();
         await KestrelWidget.syncCredentials({
           serverUrl: window.location.origin,
           widgetToken: data.token,
           gainScheme: readActiveGainScheme(),
+          ...(storedWidgetPortfolio.id
+            ? {
+                widgetPortfolioId: storedWidgetPortfolio.id,
+                widgetPortfolioName: storedWidgetPortfolio.name,
+              }
+            : {}),
         });
       } catch {
         hasSyncedWidgetAuthRef.current = false;
@@ -123,6 +157,19 @@ export function NativeBridge() {
       }).catch(() => undefined);
     }
 
+    function handleWidgetPortfolioChange(event: Event) {
+      const detail = (
+        event as CustomEvent<{ portfolioId?: string; portfolioName?: string }>
+      ).detail;
+      if (!detail?.portfolioId) {
+        return;
+      }
+      void KestrelWidget.setWidgetPortfolio({
+        portfolioId: detail.portfolioId,
+        portfolioName: detail.portfolioName ?? "All Portfolios",
+      }).catch(() => undefined);
+    }
+
     function handleWidgetRefresh() {
       void KestrelWidget.refreshWidgets().catch(() => undefined);
     }
@@ -141,6 +188,10 @@ export function NativeBridge() {
     }
 
     window.addEventListener("folio-theme-change", handleThemeChange);
+    window.addEventListener(
+      WIDGET_PORTFOLIO_CHANGE_EVENT,
+      handleWidgetPortfolioChange,
+    );
     window.addEventListener("kestrel:widget-refresh", handleWidgetRefresh);
     window.addEventListener("kestrel:widget-logout", handleWidgetLogout);
     window.addEventListener("kestrel:navigate", handleDirectNavigate);
@@ -202,6 +253,10 @@ export function NativeBridge() {
     return () => {
       disposed = true;
       window.removeEventListener("folio-theme-change", handleThemeChange);
+      window.removeEventListener(
+        WIDGET_PORTFOLIO_CHANGE_EVENT,
+        handleWidgetPortfolioChange,
+      );
       window.removeEventListener("kestrel:widget-refresh", handleWidgetRefresh);
       window.removeEventListener("kestrel:widget-logout", handleWidgetLogout);
       window.removeEventListener("kestrel:navigate", handleDirectNavigate);

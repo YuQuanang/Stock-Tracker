@@ -9,7 +9,7 @@ import { NAV_ITEMS } from "@/components/app-shell/nav-items";
 import { SignOutButton } from "@/components/app-shell/sign-out-button";
 import { BrandLogo } from "@/components/ui/brand-logo";
 import { APP_NAME } from "@/lib/brand";
-import { fadeQuick, springSmooth } from "@/lib/motion";
+import { fadeQuick, sheetDismiss, springSmooth } from "@/lib/motion";
 
 interface MobileDrawerProps {
   isOpen: boolean;
@@ -55,9 +55,9 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
             id="mobile-navigation"
             aria-label="Mobile navigation"
             initial={{ x: "-100%" }}
-            animate={{ x: 0 }}
-            exit={{ x: "-100%" }}
-            transition={springSmooth}
+            animate={{ x: 0, transition: springSmooth }}
+            exit={{ x: "-100%", transition: sheetDismiss }}
+            style={{ willChange: "transform" }}
             className="absolute inset-y-0 left-0 flex w-[280px] max-w-[85vw] flex-col border-r border-line bg-surface px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]"
           >
             <div className="mb-4 flex h-10 items-center justify-between px-2">

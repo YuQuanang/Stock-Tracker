@@ -8,12 +8,17 @@
  */
 
 export type MarketRegion = "US" | "SG";
+export type ExtendedSessionKind = "pre-market" | "after-hours";
 
 export interface MarketSessionStatus {
   region: MarketRegion;
   timezone: string;
   isOpen: boolean;
   reason: "regular-session" | "weekend" | "holiday" | "outside-hours";
+  /** Active extended-hours US session (`04:00-09:30 ET` pre-market or `16:00-20:00 ET` after-hours). */
+  extendedSession: ExtendedSessionKind | null;
+  /** True when US pre-market or after-hours continuous trading is currently active. */
+  isExtendedOpen: boolean;
 }
 
 export interface ExtendedMarketSessionStatus extends MarketSessionStatus {
@@ -29,6 +34,7 @@ export interface CombinedMarketOverview {
   asOf: string;
   sgtDate: string;
   anyMarketOpen: boolean;
+  anyExtendedOpen?: boolean;
   /** Concise Apple-style badge text for the app shell. */
   badgeLabel: string;
   /** Detailed subtitle explaining both venues in SGT. */
@@ -160,22 +166,54 @@ export function getMarketSessionStatus(
   const clock = getWallClockInTimezone(now, timezone);
 
   if (clock.weekday === "Sat" || clock.weekday === "Sun") {
-    return { region, timezone, isOpen: false, reason: "weekend" };
+    return {
+      region,
+      timezone,
+      isOpen: false,
+      reason: "weekend",
+      extendedSession: null,
+      isExtendedOpen: false,
+    };
   }
 
   if (holidays.has(clock.isoDate)) {
-    return { region, timezone, isOpen: false, reason: "holiday" };
+    return {
+      region,
+      timezone,
+      isOpen: false,
+      reason: "holiday",
+      extendedSession: null,
+      isExtendedOpen: false,
+    };
   }
 
   const inSession =
     clock.minutesSinceMidnight >= openMinute &&
     clock.minutesSinceMidnight < closeMinute;
 
+  let extendedSession: ExtendedSessionKind | null = null;
+  if (!inSession && region === "US") {
+    // US extended sessions: Pre-market 04:00-09:30 ET, After-hours 16:00-20:00 ET
+    if (
+      clock.minutesSinceMidnight >= 4 * 60 &&
+      clock.minutesSinceMidnight < openMinute
+    ) {
+      extendedSession = "pre-market";
+    } else if (
+      clock.minutesSinceMidnight >= closeMinute &&
+      clock.minutesSinceMidnight < 20 * 60
+    ) {
+      extendedSession = "after-hours";
+    }
+  }
+
   return {
     region,
     timezone,
     isOpen: inSession,
     reason: inSession ? "regular-session" : "outside-hours",
+    extendedSession,
+    isExtendedOpen: extendedSession !== null,
   };
 }
 
@@ -311,6 +349,7 @@ export function getCombinedMarketOverview(
   const us = getExtendedMarketSessionStatus("US", now);
   const sg = getExtendedMarketSessionStatus("SG", now);
   const anyMarketOpen = us.isOpen || sg.isOpen;
+  const anyExtendedOpen = us.isExtendedOpen || sg.isExtendedOpen;
 
   let badgeLabel: string;
   let detailLabel: string;
@@ -319,7 +358,12 @@ export function getCombinedMarketOverview(
     badgeLabel = "US & SGX open";
     detailLabel = "US and Singapore regular sessions are open.";
   } else if (sg.isOpen) {
-    badgeLabel = "SGX open";
+    badgeLabel =
+      us.extendedSession === "pre-market"
+        ? "SGX open · US pre-market"
+        : us.extendedSession === "after-hours"
+          ? "SGX open · US after-hours"
+          : "SGX open";
     detailLabel = us.nextOpenSgtLabel
       ? `SGX open · US opens ${us.nextOpenSgtLabel}`
       : "SGX regular session open.";
@@ -329,7 +373,7 @@ export function getCombinedMarketOverview(
       ? `US open · SGX opens ${sg.nextOpenSgtLabel}`
       : "US regular session open.";
   } else {
-    // Both markets are closed — display whichever market opens sooner in SGT.
+    // Both regular markets are closed — highlight US pre-market / after-hours if active.
     const candidates = [
       us.nextOpenAt
         ? { venue: "US", at: us.nextOpenAt, label: us.nextOpenSgtLabel }
@@ -342,16 +386,31 @@ export function getCombinedMarketOverview(
     candidates.sort((a, b) => a.at.localeCompare(b.at));
     const earliest = candidates[0];
 
-    badgeLabel = earliest?.label
-      ? `Markets closed · Opens ${earliest.label}`
-      : "Markets closed";
+    if (us.extendedSession === "pre-market") {
+      badgeLabel = us.nextOpenSgtLabel
+        ? `US pre-market · Opens ${us.nextOpenSgtLabel}`
+        : "US pre-market";
+    } else if (us.extendedSession === "after-hours") {
+      badgeLabel = earliest?.label
+        ? `US after-hours · Opens ${earliest.label}`
+        : "US after-hours";
+    } else {
+      badgeLabel = earliest?.label
+        ? `Markets closed · Opens ${earliest.label}`
+        : "Markets closed";
+    }
 
     const sgSummary = sg.nextOpenSgtLabel
       ? `SGX opens ${sg.nextOpenSgtLabel}`
       : "SGX closed";
-    const usSummary = us.nextOpenSgtLabel
-      ? `US opens ${us.nextOpenSgtLabel}`
-      : "US closed";
+    const usSummary =
+      us.extendedSession === "pre-market"
+        ? `US pre-market (opens ${us.nextOpenSgtLabel ?? "soon"})`
+        : us.extendedSession === "after-hours"
+          ? `US after-hours (opens ${us.nextOpenSgtLabel ?? "soon"})`
+          : us.nextOpenSgtLabel
+            ? `US opens ${us.nextOpenSgtLabel}`
+            : "US closed";
     detailLabel = `${sgSummary} · ${usSummary}`;
   }
 
@@ -359,13 +418,16 @@ export function getCombinedMarketOverview(
     asOf: now.toISOString(),
     sgtDate: getSingaporeDateString(now),
     anyMarketOpen,
+    anyExtendedOpen,
     badgeLabel,
     detailLabel,
     us,
     sg,
     recommendedPollMs: anyMarketOpen
       ? { visibleMs: 12_000, hiddenMs: 45_000 }
-      : { visibleMs: null, hiddenMs: null },
+      : anyExtendedOpen
+        ? { visibleMs: 20_000, hiddenMs: 60_000 }
+        : { visibleMs: null, hiddenMs: null },
   };
 }
 

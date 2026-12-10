@@ -1,6 +1,7 @@
 package app.kestrel.folio.widget;
 
 import android.content.Intent;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.widget.RemoteViews;
@@ -42,6 +43,9 @@ public final class WidgetRowBinder {
         public final double totalAbsSort;
         public final boolean hasDailyAbsSort;
         public final double dailyAbsSort;
+        public final boolean hasExtendedAbsSort;
+        public final double extendedAbsSort;
+        public final boolean hasExtendedData;
         public final String valueFormatted;
         public final String costFormatted;
         public final String sharesFormatted;
@@ -52,6 +56,10 @@ public final class WidgetRowBinder {
         public final String dailyPctFormatted;
         public final String dailyAbsFormatted;
         public final String dailyDirection;
+        public final String extendedPriceFormatted;
+        public final String extendedPctFormatted;
+        public final String extendedAbsFormatted;
+        public final String extendedDirection;
 
         public RowItem(int originalIndex, JSONObject obj) {
             this.originalIndex = originalIndex;
@@ -67,6 +75,29 @@ public final class WidgetRowBinder {
             this.dailyPctFormatted = obj.optString("dailyPctFormatted", "—");
             this.dailyAbsFormatted = obj.optString("dailyAbsFormatted", "—");
             this.dailyDirection = obj.optString("dailyDirection", "flat");
+
+            String extPrice = obj.isNull("extendedPriceFormatted")
+                ? null
+                : obj.optString("extendedPriceFormatted", "");
+            String extPct = obj.isNull("extendedPctFormatted")
+                ? null
+                : obj.optString("extendedPctFormatted", "");
+            String extAbs = obj.isNull("extendedAbsFormatted")
+                ? null
+                : obj.optString("extendedAbsFormatted", "");
+            String extDir = obj.isNull("extendedDirection")
+                ? "flat"
+                : obj.optString("extendedDirection", "flat");
+
+            boolean hasExt =
+                extPrice != null && !extPrice.isEmpty() && !"—".equals(extPrice);
+            this.hasExtendedData = hasExt;
+            this.extendedPriceFormatted = hasExt ? extPrice : null;
+            this.extendedPctFormatted =
+                hasExt && extPct != null && !extPct.isEmpty() ? extPct : "—";
+            this.extendedAbsFormatted =
+                hasExt && extAbs != null && !extAbs.isEmpty() ? extAbs : "—";
+            this.extendedDirection = hasExt ? extDir : "flat";
 
             if (obj.has("valueSort") && !obj.isNull("valueSort")) {
                 double v = obj.optDouble("valueSort", Double.NaN);
@@ -104,6 +135,19 @@ public final class WidgetRowBinder {
                 double fallbackDaily = parseFormattedNumericFallback(this.dailyAbsFormatted);
                 this.hasDailyAbsSort = !Double.isNaN(fallbackDaily);
                 this.dailyAbsSort = this.hasDailyAbsSort ? fallbackDaily : 0.0;
+            }
+
+            if (hasExt && obj.has("extendedAbsSort") && !obj.isNull("extendedAbsSort")) {
+                double e = obj.optDouble("extendedAbsSort", Double.NaN);
+                this.hasExtendedAbsSort = !Double.isNaN(e);
+                this.extendedAbsSort = this.hasExtendedAbsSort ? e : 0.0;
+            } else if (hasExt) {
+                double fallbackExt = parseFormattedNumericFallback(this.extendedAbsFormatted);
+                this.hasExtendedAbsSort = !Double.isNaN(fallbackExt);
+                this.extendedAbsSort = this.hasExtendedAbsSort ? fallbackExt : 0.0;
+            } else {
+                this.hasExtendedAbsSort = false;
+                this.extendedAbsSort = 0.0;
             }
         }
     }
@@ -160,15 +204,24 @@ public final class WidgetRowBinder {
         String changeMode
     ) {
         if (sortMode == null || WidgetStore.SORT_DEFAULT.equals(sortMode)) {
+            final boolean showExtended = WidgetStore.MODE_EXTENDED.equals(changeMode);
             final boolean showDaily = WidgetStore.MODE_DAILY.equals(changeMode);
             Collections.sort(rows, (a, b) -> {
-                boolean aHas = showDaily ? a.hasDailyAbsSort : a.hasTotalAbsSort;
-                boolean bHas = showDaily ? b.hasDailyAbsSort : b.hasTotalAbsSort;
+                boolean aHas = showExtended
+                    ? a.hasExtendedAbsSort
+                    : (showDaily ? a.hasDailyAbsSort : a.hasTotalAbsSort);
+                boolean bHas = showExtended
+                    ? b.hasExtendedAbsSort
+                    : (showDaily ? b.hasDailyAbsSort : b.hasTotalAbsSort);
                 if (aHas != bHas) {
                     return aHas ? -1 : 1;
                 }
-                double aAmt = showDaily ? a.dailyAbsSort : a.totalAbsSort;
-                double bAmt = showDaily ? b.dailyAbsSort : b.totalAbsSort;
+                double aAmt = showExtended
+                    ? a.extendedAbsSort
+                    : (showDaily ? a.dailyAbsSort : a.totalAbsSort);
+                double bAmt = showExtended
+                    ? b.extendedAbsSort
+                    : (showDaily ? b.dailyAbsSort : b.totalAbsSort);
                 // Descending order: highest positive amount at top -> largest loss at bottom
                 int cmp = Double.compare(bAmt, aAmt);
                 if (cmp != 0) {
@@ -220,18 +273,46 @@ public final class WidgetRowBinder {
         rv.setTextViewText(R.id.row_value, row.valueFormatted);
         rv.setTextViewText(R.id.row_cost, row.costFormatted);
         rv.setTextViewText(R.id.row_shares, row.sharesFormatted);
-        rv.setTextViewText(R.id.row_price, row.priceFormatted);
 
+        boolean showExtended = WidgetStore.MODE_EXTENDED.equals(changeMode);
         boolean showDaily = WidgetStore.MODE_DAILY.equals(changeMode);
-        String pct = showDaily ? row.dailyPctFormatted : row.totalPctFormatted;
-        String abs = showDaily ? row.dailyAbsFormatted : row.totalAbsFormatted;
-        String dir = showDaily ? row.dailyDirection : row.totalDirection;
 
-        WidgetStore.GainStyle style = WidgetStore.resolveGainStyle(gainScheme, dir);
-        rv.setTextViewText(R.id.row_change_pct, style.arrowPrefix + pct);
-        rv.setTextColor(R.id.row_change_pct, style.textColor);
-        rv.setTextViewText(R.id.row_change_abs, abs);
-        rv.setTextColor(R.id.row_change_abs, style.textColor);
+        if (showExtended && row.hasExtendedData && row.extendedPriceFormatted != null) {
+            rv.setTextViewText(R.id.row_price, row.extendedPriceFormatted);
+            rv.setTextColor(R.id.row_price, Color.parseColor("#FBBF24"));
+        } else {
+            rv.setTextViewText(R.id.row_price, row.priceFormatted);
+            rv.setTextColor(R.id.row_price, Color.parseColor("#9AA4B2"));
+        }
+
+        if (showExtended) {
+            if (row.hasExtendedData) {
+                WidgetStore.GainStyle style = WidgetStore.resolveGainStyle(
+                    gainScheme,
+                    row.extendedDirection
+                );
+                rv.setTextViewText(R.id.row_change_pct, style.arrowPrefix + row.extendedPctFormatted);
+                rv.setTextColor(R.id.row_change_pct, style.textColor);
+                rv.setTextViewText(R.id.row_change_abs, row.extendedAbsFormatted);
+                rv.setTextColor(R.id.row_change_abs, style.textColor);
+            } else {
+                int muted = Color.parseColor("#6B7686");
+                rv.setTextViewText(R.id.row_change_pct, "—");
+                rv.setTextColor(R.id.row_change_pct, muted);
+                rv.setTextViewText(R.id.row_change_abs, "Closed");
+                rv.setTextColor(R.id.row_change_abs, muted);
+            }
+        } else {
+            String pct = showDaily ? row.dailyPctFormatted : row.totalPctFormatted;
+            String abs = showDaily ? row.dailyAbsFormatted : row.totalAbsFormatted;
+            String dir = showDaily ? row.dailyDirection : row.totalDirection;
+
+            WidgetStore.GainStyle style = WidgetStore.resolveGainStyle(gainScheme, dir);
+            rv.setTextViewText(R.id.row_change_pct, style.arrowPrefix + pct);
+            rv.setTextColor(R.id.row_change_pct, style.textColor);
+            rv.setTextViewText(R.id.row_change_abs, abs);
+            rv.setTextColor(R.id.row_change_abs, style.textColor);
+        }
 
         Intent fillInIntent = new Intent();
         fillInIntent.putExtra(

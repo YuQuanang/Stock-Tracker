@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { LayoutGroup, motion } from "framer-motion";
 import {
   Briefcase,
   ChartLine,
@@ -11,6 +12,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useVirtualKeyboardOpen } from "@/hooks/use-virtual-keyboard";
+import { springSnappy } from "@/lib/motion";
 
 interface PrimaryTabItem {
   href: string;
@@ -53,64 +55,74 @@ export function MobileTabBar({ isMenuOpen, onOpenMenu }: MobileTabBarProps) {
         isKeyboardOpen ? "pointer-events-none translate-y-full" : "translate-y-0"
       }`}
     >
-      <ul className="grid h-14 grid-cols-5 items-stretch px-1">
-        {PRIMARY_MOBILE_TABS.map(({ href, label, Icon }) => {
-          const isActive =
-            !isMenuOpen &&
-            (pathname === href || pathname.startsWith(`${href}/`));
+      <LayoutGroup id="mobile-tab-bar">
+        <ul className="grid h-14 grid-cols-5 items-stretch px-1">
+          {PRIMARY_MOBILE_TABS.map(({ href, label, Icon }) => {
+            const isActive =
+              !isMenuOpen &&
+              (pathname === href || pathname.startsWith(`${href}/`));
 
-          return (
-            <li key={href} className="flex">
-              <Link
-                href={href}
-                aria-current={isActive ? "page" : undefined}
-                className={`relative flex flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-[10px] text-[11px] transition-colors ${
-                  isActive
-                    ? "font-semibold text-accent"
-                    : "font-medium text-ink-2 active:text-ink"
-                }`}
-              >
-                {isActive && (
-                  <span
+            return (
+              <li key={href} className="flex">
+                <Link
+                  href={href}
+                  aria-current={isActive ? "page" : undefined}
+                  className={`relative flex flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-[10px] text-[11px] transition-[color,transform] duration-100 ease-out active:scale-[0.94] ${
+                    isActive
+                      ? "font-semibold text-accent"
+                      : "font-medium text-ink-2 active:text-ink"
+                  }`}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId="mobile-tab-indicator"
+                      transition={springSnappy}
+                      aria-hidden="true"
+                      className="absolute top-0 h-0.5 w-6 rounded-full bg-accent"
+                    />
+                  )}
+                  <Icon
+                    size={19}
+                    strokeWidth={isActive ? 2 : 1.75}
                     aria-hidden="true"
-                    className="absolute top-0 h-0.5 w-6 rounded-full bg-accent"
                   />
-                )}
-                <Icon size={19} strokeWidth={isActive ? 2 : 1.75} aria-hidden="true" />
-                <span className="truncate">{label}</span>
-              </Link>
-            </li>
-          );
-        })}
+                  <span className="truncate">{label}</span>
+                </Link>
+              </li>
+            );
+          })}
 
-        <li className="flex">
-          <button
-            type="button"
-            onClick={onOpenMenu}
-            aria-label="Open full navigation menu"
-            aria-expanded={isMenuOpen}
-            aria-controls="mobile-navigation"
-            className={`relative flex flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-[10px] text-[11px] transition-colors ${
-              isMenuHighlighted
-                ? "font-semibold text-accent"
-                : "font-medium text-ink-2 active:text-ink"
-            }`}
-          >
-            {isMenuHighlighted && (
-              <span
+          <li className="flex">
+            <button
+              type="button"
+              onClick={onOpenMenu}
+              aria-label="Open full navigation menu"
+              aria-expanded={isMenuOpen}
+              aria-controls="mobile-navigation"
+              className={`relative flex flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-[10px] text-[11px] transition-[color,transform] duration-100 ease-out active:scale-[0.94] ${
+                isMenuHighlighted
+                  ? "font-semibold text-accent"
+                  : "font-medium text-ink-2 active:text-ink"
+              }`}
+            >
+              {isMenuHighlighted && (
+                <motion.span
+                  layoutId="mobile-tab-indicator"
+                  transition={springSnappy}
+                  aria-hidden="true"
+                  className="absolute top-0 h-0.5 w-6 rounded-full bg-accent"
+                />
+              )}
+              <Menu
+                size={19}
+                strokeWidth={isMenuHighlighted ? 2 : 1.75}
                 aria-hidden="true"
-                className="absolute top-0 h-0.5 w-6 rounded-full bg-accent"
               />
-            )}
-            <Menu
-              size={19}
-              strokeWidth={isMenuHighlighted ? 2 : 1.75}
-              aria-hidden="true"
-            />
-            <span className="truncate">Menu</span>
-          </button>
-        </li>
-      </ul>
+              <span className="truncate">Menu</span>
+            </button>
+          </li>
+        </ul>
+      </LayoutGroup>
     </nav>
   );
 }

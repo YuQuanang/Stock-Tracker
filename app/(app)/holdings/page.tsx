@@ -6,10 +6,26 @@ import { getHoldingsPageSnapshot } from "@/lib/services/holdings";
 
 export const metadata: Metadata = { title: "Holdings" };
 
-export default async function HoldingsPage() {
+export default async function HoldingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ portfolio?: string }>;
+}) {
   await connection();
-  const snapshot = await getHoldingsPageSnapshot({ cacheOnly: true });
+  const [snapshot, resolvedParams] = await Promise.all([
+    getHoldingsPageSnapshot({ cacheOnly: true }),
+    searchParams,
+  ]);
   const renderedAt = new Date().toISOString();
+  const requestedPortfolio = resolvedParams.portfolio?.trim();
+  const initialSelectedPortfolioId =
+    requestedPortfolio &&
+    (requestedPortfolio === "all" ||
+      snapshot.portfolios.some(
+        (p) => p.type === "holdings" && p.id === requestedPortfolio,
+      ))
+      ? requestedPortfolio
+      : snapshot.defaultPortfolioId;
 
   return (
     <>
@@ -20,6 +36,7 @@ export default async function HoldingsPage() {
       <HoldingsView
         portfolios={snapshot.portfolios}
         defaultPortfolioId={snapshot.defaultPortfolioId}
+        initialPortfolioId={initialSelectedPortfolioId}
         initialHoldingsSort={snapshot.holdingsSort}
         buckets={snapshot.buckets}
         initialQuotes={snapshot.initialQuotes}

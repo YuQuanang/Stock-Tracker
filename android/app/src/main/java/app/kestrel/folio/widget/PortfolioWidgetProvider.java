@@ -107,7 +107,10 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
 
         if (ACTION_TOGGLE_CHANGE_MODE.equals(action)
             && appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
-            WidgetStore.toggleChangeMode(context, appWidgetId);
+            boolean hasExtended = snapshotHasExtendedData(
+                WidgetStore.getSnapshotJson(context, appWidgetId)
+            );
+            WidgetStore.toggleChangeMode(context, appWidgetId, hasExtended);
             AppWidgetManager mgr = AppWidgetManager.getInstance(context);
             renderWidget(context, mgr, appWidgetId);
             notifyLegacyListChangedIfNeeded(mgr, appWidgetId);
@@ -150,6 +153,37 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
         }
     }
 
+    public static boolean snapshotHasExtendedData(String rawSnapshot) {
+        if (rawSnapshot == null || rawSnapshot.isEmpty()) {
+            return false;
+        }
+        try {
+            JSONObject root = new JSONObject(rawSnapshot);
+            JSONObject summary = root.optJSONObject("summary");
+            if (summary != null && !summary.isNull("extendedSessionLabel")) {
+                String label = summary.optString("extendedSessionLabel", "");
+                if (!label.isEmpty()) {
+                    return true;
+                }
+            }
+            JSONArray holdings = root.optJSONArray("holdings");
+            if (holdings != null) {
+                for (int i = 0; i < holdings.length(); i++) {
+                    JSONObject item = holdings.optJSONObject(i);
+                    if (item != null && !item.isNull("extendedPriceFormatted")) {
+                        String p = item.optString("extendedPriceFormatted", "");
+                        if (!p.isEmpty() && !"—".equals(p)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // Ignore malformed JSON
+        }
+        return false;
+    }
+
     public static void notifyLegacyListChangedIfNeeded(
         AppWidgetManager mgr,
         int appWidgetId
@@ -188,6 +222,7 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
             R.layout.widget_portfolio
         );
 
+        String portfolioId = WidgetStore.getPortfolioId(context, appWidgetId);
         String portfolioName = WidgetStore.getPortfolioName(context, appWidgetId);
         String changeMode = WidgetStore.getChangeMode(context, appWidgetId);
         String sortMode = WidgetStore.getSortMode(context, appWidgetId);
@@ -220,20 +255,25 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
             views.setTextColor(R.id.widget_col_shares_sort_btn, neutralHeaderColor);
         }
 
-        views.setTextViewText(
-            R.id.widget_col_toggle_btn,
-            WidgetStore.MODE_DAILY.equals(changeMode) ? "DAILY ⇄" : "TOTAL ⇄"
-        );
-
         boolean hasHoldings = false;
+        boolean hasExtendedData = false;
+        String extendedShortLabel = "Pre";
         JSONArray parsedHoldings = null;
+
+        views.setTextViewText(R.id.widget_day_label, "Day");
+        views.setViewVisibility(R.id.widget_extended_row, View.GONE);
 
         if (rawSnapshot != null && !rawSnapshot.isEmpty()) {
             try {
                 JSONObject root = new JSONObject(rawSnapshot);
                 JSONObject selected = root.optJSONObject("selectedPortfolio");
-                if (selected != null && (portfolioName == null || portfolioName.isEmpty())) {
-                    portfolioName = selected.optString("name", "Portfolio");
+                if (selected != null) {
+                    if (portfolioId == null || portfolioId.isEmpty()) {
+                        portfolioId = selected.optString("id", "all");
+                    }
+                    if (portfolioName == null || portfolioName.isEmpty()) {
+                        portfolioName = selected.optString("name", "Portfolio");
+                    }
                 }
 
                 JSONObject summary = root.optJSONObject("summary");
@@ -283,6 +323,60 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
                         totalStyle.badgeDrawableRes
                     );
 
+                    String extSessionLabel = summary.isNull("extendedSessionLabel")
+                        ? ""
+                        : summary.optString("extendedSessionLabel", "");
+                    String extAbs = summary.isNull("extendedChangeAbsFormatted")
+                        ? ""
+                        : summary.optString("extendedChangeAbsFormatted", "");
+                    if (!extSessionLabel.isEmpty() && !extAbs.isEmpty()) {
+                        hasExtendedData = true;
+                        String shortLbl = summary.isNull("extendedShortLabel")
+                            ? ""
+                            : summary.optString("extendedShortLabel", "");
+                        if (!shortLbl.isEmpty()) {
+                            extendedShortLabel = shortLbl;
+                        } else if (extSessionLabel.toLowerCase().contains("after")) {
+                            extendedShortLabel = "After";
+                        }
+
+                        String extPct = summary.isNull("extendedChangePctFormatted")
+                            ? ""
+                            : summary.optString("extendedChangePctFormatted", "");
+                        String extDir = summary.isNull("extendedChangeDirection")
+                            ? "flat"
+                            : summary.optString("extendedChangeDirection", "flat");
+                        String extEst = summary.isNull("extendedTotalValueFormatted")
+                            ? ""
+                            : summary.optString("extendedTotalValueFormatted", "");
+
+                        WidgetStore.GainStyle extStyle = WidgetStore.resolveGainStyle(
+                            gainScheme,
+                            extDir
+                        );
+                        String extBadgeText = extPct.isEmpty() || "—".equals(extPct)
+                            ? extStyle.arrowPrefix + extAbs
+                            : extStyle.arrowPrefix + extAbs + " (" + extPct + ")";
+
+                        views.setTextViewText(R.id.widget_day_label, "Close");
+                        views.setViewVisibility(R.id.widget_extended_row, View.VISIBLE);
+                        views.setTextViewText(
+                            R.id.widget_extended_session_pill,
+                            extSessionLabel
+                        );
+                        views.setTextViewText(
+                            R.id.widget_extended_est_value,
+                            extEst.isEmpty() ? "" : "Est. " + extEst
+                        );
+                        views.setTextViewText(R.id.widget_extended_badge, extBadgeText);
+                        views.setTextColor(R.id.widget_extended_badge, extStyle.textColor);
+                        views.setInt(
+                            R.id.widget_extended_badge,
+                            "setBackgroundResource",
+                            extStyle.badgeDrawableRes
+                        );
+                    }
+
                     if (isSyncing) {
                         views.setTextViewText(R.id.widget_updated_label, "Syncing…");
                         views.setTextColor(
@@ -305,6 +399,24 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
                 JSONArray holdings = root.optJSONArray("holdings");
                 parsedHoldings = holdings;
                 hasHoldings = holdings != null && holdings.length() > 0;
+                if (!hasExtendedData && holdings != null) {
+                    for (int i = 0; i < holdings.length(); i++) {
+                        JSONObject item = holdings.optJSONObject(i);
+                        if (item != null && !item.isNull("extendedPriceFormatted")) {
+                            String ep = item.optString("extendedPriceFormatted", "");
+                            if (!ep.isEmpty() && !"—".equals(ep)) {
+                                hasExtendedData = true;
+                                String sLbl = item.isNull("extendedShortLabel")
+                                    ? ""
+                                    : item.optString("extendedShortLabel", "");
+                                if (!sLbl.isEmpty()) {
+                                    extendedShortLabel = sLbl;
+                                }
+                                break;
+                            }
+                        }
+                    }
+                }
                 if (!hasHoldings) {
                     views.setTextViewText(
                         R.id.widget_empty_title,
@@ -312,7 +424,7 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
                     );
                     views.setTextViewText(
                         R.id.widget_empty_subtitle,
-                        "Tap the portfolio name above to switch portfolios."
+                        "Open Kestrel Settings to choose a different widget portfolio."
                     );
                 }
             } catch (Exception ignored) {
@@ -334,6 +446,43 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
             }
         }
 
+        String effectiveChangeMode =
+            WidgetStore.MODE_EXTENDED.equals(changeMode) && !hasExtendedData
+                ? WidgetStore.MODE_DAILY
+                : changeMode;
+
+        if (WidgetStore.MODE_EXTENDED.equals(effectiveChangeMode)) {
+            views.setTextViewText(
+                R.id.widget_col_toggle_btn,
+                extendedShortLabel.toUpperCase() + " ⇄"
+            );
+            views.setTextColor(
+                R.id.widget_col_toggle_btn,
+                Color.parseColor("#FBBF24")
+            );
+            views.setInt(
+                R.id.widget_col_toggle_btn,
+                "setBackgroundResource",
+                R.drawable.bg_widget_toggle_pill_amber
+            );
+        } else {
+            views.setTextViewText(
+                R.id.widget_col_toggle_btn,
+                WidgetStore.MODE_DAILY.equals(effectiveChangeMode)
+                    ? "DAILY ⇄"
+                    : "TOTAL ⇄"
+            );
+            views.setTextColor(
+                R.id.widget_col_toggle_btn,
+                Color.parseColor("#5B8DEF")
+            );
+            views.setInt(
+                R.id.widget_col_toggle_btn,
+                "setBackgroundResource",
+                R.drawable.bg_widget_toggle_pill
+            );
+        }
+
         views.setTextViewText(
             R.id.widget_portfolio_name,
             portfolioName == null || portfolioName.isEmpty()
@@ -341,25 +490,35 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
                 : portfolioName
         );
 
-        // 1. Portfolio Selector -> opens PortfolioWidgetConfigureActivity
-        Intent configIntent = new Intent(
+        // 1. Portfolio Label, Summary, Pre-Market Strip & Empty State -> opens Kestrel Holdings for this portfolio
+        String holdingsTargetPath =
+            portfolioId != null && !portfolioId.isEmpty()
+                ? "/holdings?portfolio=" + Uri.encode(portfolioId)
+                : "/holdings";
+        Intent openHoldingsIntent = new Intent(context, MainActivity.class);
+        openHoldingsIntent.setPackage(context.getPackageName());
+        openHoldingsIntent.putExtra(
+            MainActivity.EXTRA_TARGET_PATH,
+            holdingsTargetPath
+        );
+        openHoldingsIntent.setData(
+            Uri.parse("kestrel://widget/open-holdings/" + appWidgetId + "/" + Uri.encode(portfolioId == null ? "all" : portfolioId))
+        );
+        openHoldingsIntent.addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK
+                | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                | Intent.FLAG_ACTIVITY_CLEAR_TOP
+        );
+        PendingIntent openHoldingsPi = PendingIntent.getActivity(
             context,
-            PortfolioWidgetConfigureActivity.class
-        );
-        configIntent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId);
-        configIntent.setData(
-            Uri.parse("kestrel://widget/configure/" + appWidgetId)
-        );
-        configIntent.addFlags(
-            Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP
-        );
-        PendingIntent configPi = PendingIntent.getActivity(
-            context,
-            appWidgetId * 10 + 1,
-            configIntent,
+            appWidgetId * 10 + 4,
+            openHoldingsIntent,
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
-        views.setOnClickPendingIntent(R.id.widget_portfolio_selector, configPi);
+        views.setOnClickPendingIntent(R.id.widget_portfolio_selector, openHoldingsPi);
+        views.setOnClickPendingIntent(R.id.widget_summary_tap_area, openHoldingsPi);
+        views.setOnClickPendingIntent(R.id.widget_extended_row, openHoldingsPi);
+        views.setOnClickPendingIntent(R.id.widget_empty_state, openHoldingsPi);
 
         // 2. Manual Refresh Button (`↻`) — foreground broadcast for < 10ms dispatch
         Intent refreshIntent = new Intent(context, PortfolioWidgetProvider.class);
@@ -377,7 +536,7 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
         );
         views.setOnClickPendingIntent(R.id.widget_refresh_btn, refreshPi);
 
-        // 3. Column 4 Toggle (`TOTAL ⇄` <-> `DAILY ⇄`) — foreground broadcast
+        // 3. Column 4 Toggle (`TOTAL ⇄` <-> `DAILY ⇄` <-> `PRE ⇄`) — foreground broadcast
         Intent toggleIntent = new Intent(context, PortfolioWidgetProvider.class);
         toggleIntent.setAction(ACTION_TOGGLE_CHANGE_MODE);
         toggleIntent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId);
@@ -425,25 +584,6 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
         );
         views.setOnClickPendingIntent(R.id.widget_col_shares_sort_btn, sortSharesPi);
 
-        // 4. Summary & Empty State Tap -> opens Kestrel `/holdings`
-        Intent openHoldingsIntent = new Intent(context, MainActivity.class);
-        openHoldingsIntent.setPackage(context.getPackageName());
-        openHoldingsIntent.putExtra(MainActivity.EXTRA_TARGET_PATH, "/holdings");
-        openHoldingsIntent.setData(
-            Uri.parse("kestrel://widget/open-holdings/" + appWidgetId)
-        );
-        openHoldingsIntent.addFlags(
-            Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP
-        );
-        PendingIntent openHoldingsPi = PendingIntent.getActivity(
-            context,
-            appWidgetId * 10 + 4,
-            openHoldingsIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
-        );
-        views.setOnClickPendingIntent(R.id.widget_summary_tap_area, openHoldingsPi);
-        views.setOnClickPendingIntent(R.id.widget_empty_state, openHoldingsPi);
-
         // 5. Atomic < 16ms Collection Adapter (API 31+) with Service fallback (< API 31)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             RemoteViews.RemoteCollectionItems collectionItems =
@@ -451,7 +591,7 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
                     context.getPackageName(),
                     parsedHoldings,
                     sortMode,
-                    changeMode,
+                    effectiveChangeMode,
                     gainScheme
                 );
             views.setRemoteAdapter(R.id.widget_holdings_list, collectionItems);

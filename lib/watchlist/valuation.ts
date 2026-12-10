@@ -63,6 +63,12 @@ export interface ValuedWatchlistItem extends SerializedWatchlistItem {
   previousClose: string | null;
   dayChange: string | null;
   dayChangePercent: string | null;
+  extendedSession?: "pre" | "post" | null;
+  extendedLabel?: string | null;
+  extendedShortLabel?: string | null;
+  extendedUnitPrice?: string | null;
+  extendedChange?: string | null;
+  extendedChangePercent?: string | null;
   sinceAddedChange: string | null;
   sinceAddedPercent: string | null;
   range52wPercent: number | null;
@@ -376,6 +382,7 @@ export function computeWatchlistItemValuation(
       item.assetType !== "crypto" &&
       (item.priceNotFound || quote?.priceNotFound),
   );
+  const extQuote = quote?.extendedQuote ?? null;
 
   return {
     ...item,
@@ -383,6 +390,12 @@ export function computeWatchlistItemValuation(
     previousClose,
     dayChange,
     dayChangePercent,
+    extendedSession: extQuote?.session ?? null,
+    extendedLabel: extQuote?.label ?? null,
+    extendedShortLabel: extQuote?.shortLabel ?? null,
+    extendedUnitPrice: extQuote?.price ?? null,
+    extendedChange: extQuote?.change ?? null,
+    extendedChangePercent: extQuote?.changePercent ?? null,
     sinceAddedChange,
     sinceAddedPercent,
     range52wPercent,

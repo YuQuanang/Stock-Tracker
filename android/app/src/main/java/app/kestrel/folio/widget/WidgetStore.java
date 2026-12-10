@@ -25,9 +25,12 @@ public final class WidgetStore {
     private static final String KEY_PORTFOLIOS_JSON = "portfolios_json";
     private static final String KEY_ALL_SNAPSHOTS_JSON = "all_snapshots_json";
     private static final String KEY_PENDING_ROUTE = "pending_route";
+    private static final String KEY_GLOBAL_PORTFOLIO_ID = "global_widget_portfolio_id";
+    private static final String KEY_GLOBAL_PORTFOLIO_NAME = "global_widget_portfolio_name";
 
     public static final String MODE_TOTAL = "total";
     public static final String MODE_DAILY = "daily";
+    public static final String MODE_EXTENDED = "extended";
 
     public static final String SORT_DEFAULT = "default";
     public static final String SORT_VALUE_ASC = "value:asc";
@@ -159,12 +162,105 @@ public final class WidgetStore {
         return route;
     }
 
+    public static String getGlobalWidgetPortfolioId(Context context) {
+        return prefs(context).getString(KEY_GLOBAL_PORTFOLIO_ID, "");
+    }
+
+    public static String getGlobalWidgetPortfolioName(Context context) {
+        return prefs(context).getString(KEY_GLOBAL_PORTFOLIO_NAME, "");
+    }
+
     public static String getPortfolioId(Context context, int appWidgetId) {
+        String globalId = getGlobalWidgetPortfolioId(context);
+        if (globalId != null && !globalId.isEmpty()) {
+            return globalId;
+        }
         return prefs(context).getString("widget_" + appWidgetId + "_portfolio_id", "");
     }
 
     public static String getPortfolioName(Context context, int appWidgetId) {
+        String globalName = getGlobalWidgetPortfolioName(context);
+        if (globalName != null && !globalName.isEmpty()) {
+            return globalName;
+        }
         return prefs(context).getString("widget_" + appWidgetId + "_portfolio_name", "");
+    }
+
+    /**
+     * Updates the app-controlled widget portfolio across every pinned Kestrel
+     * widget and immediately hydrates each widget's snapshot from the cached
+     * `snapshotsByPortfolio` bundle (`0ms` offline) whenever available.
+     *
+     * @return `true` if the pre-valued snapshot for `portfolioId` was hydrated
+     *         locally; `false` if a background network sync should also run.
+     */
+    public static boolean setGlobalWidgetPortfolio(
+        Context context,
+        int[] appWidgetIds,
+        String portfolioId,
+        String portfolioName
+    ) {
+        String cleanId = portfolioId == null ? "all" : portfolioId.trim();
+        if (cleanId.isEmpty()) {
+            cleanId = "all";
+        }
+        String cleanName =
+            portfolioName == null || portfolioName.trim().isEmpty()
+                ? ("all".equals(cleanId) ? "All Portfolios" : "Portfolio")
+                : portfolioName.trim();
+
+        SharedPreferences sp = prefs(context);
+        SharedPreferences.Editor editor = sp.edit();
+        editor.putString(KEY_GLOBAL_PORTFOLIO_ID, cleanId);
+        editor.putString(KEY_GLOBAL_PORTFOLIO_NAME, cleanName);
+
+        String mergedSnapshotStr = null;
+        String mergedHash = "";
+        String allSnapshotsRaw = sp.getString(KEY_ALL_SNAPSHOTS_JSON, null);
+        if (allSnapshotsRaw != null) {
+            try {
+                JSONObject map = new JSONObject(allSnapshotsRaw);
+                JSONObject scoped = map.optJSONObject(cleanId);
+                if (scoped != null) {
+                    JSONObject merged = new JSONObject(scoped.toString());
+                    JSONObject selected = merged.optJSONObject("selectedPortfolio");
+                    if (selected != null) {
+                        selected.put("name", cleanName);
+                    }
+                    String portfoliosRaw = sp.getString(KEY_PORTFOLIOS_JSON, null);
+                    if (portfoliosRaw != null) {
+                        merged.put("portfolios", new JSONArray(portfoliosRaw));
+                    }
+                    mergedSnapshotStr = merged.toString();
+                    mergedHash = merged.optString("contentHash", "");
+                }
+            } catch (Exception ignored) {
+                // Fall back to background refresh below
+            }
+        }
+
+        boolean hydrated = mergedSnapshotStr != null;
+        if (appWidgetIds != null) {
+            for (int appWidgetId : appWidgetIds) {
+                editor.putString("widget_" + appWidgetId + "_portfolio_id", cleanId);
+                editor.putString("widget_" + appWidgetId + "_portfolio_name", cleanName);
+                if (hydrated) {
+                    editor.putString(
+                        "widget_" + appWidgetId + "_snapshot",
+                        mergedSnapshotStr
+                    );
+                    editor.putString("widget_" + appWidgetId + "_hash", mergedHash);
+                    editor.putBoolean("widget_" + appWidgetId + "_syncing", false);
+                } else {
+                    editor.remove("widget_" + appWidgetId + "_snapshot");
+                    editor.remove("widget_" + appWidgetId + "_hash");
+                    editor.putBoolean("widget_" + appWidgetId + "_syncing", true);
+                }
+            }
+        }
+
+        editor.apply();
+        return hydrated;
     }
 
     /**
@@ -224,8 +320,27 @@ public final class WidgetStore {
     }
 
     public static String toggleChangeMode(Context context, int appWidgetId) {
+        return toggleChangeMode(context, appWidgetId, false);
+    }
+
+    public static String toggleChangeMode(
+        Context context,
+        int appWidgetId,
+        boolean hasExtendedData
+    ) {
         String current = getChangeMode(context, appWidgetId);
-        String next = MODE_DAILY.equals(current) ? MODE_TOTAL : MODE_DAILY;
+        String next;
+        if (hasExtendedData) {
+            if (MODE_TOTAL.equals(current)) {
+                next = MODE_DAILY;
+            } else if (MODE_DAILY.equals(current)) {
+                next = MODE_EXTENDED;
+            } else {
+                next = MODE_TOTAL;
+            }
+        } else {
+            next = MODE_DAILY.equals(current) ? MODE_TOTAL : MODE_DAILY;
+        }
         prefs(context).edit().putString("widget_" + appWidgetId + "_mode", next).apply();
         return next;
     }

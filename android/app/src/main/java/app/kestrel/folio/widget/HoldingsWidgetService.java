@@ -58,6 +58,10 @@ public class HoldingsWidgetService extends RemoteViewsService {
             if (rawSnapshot == null || rawSnapshot.isEmpty()) {
                 return;
             }
+            if (WidgetStore.MODE_EXTENDED.equals(changeMode)
+                && !PortfolioWidgetProvider.snapshotHasExtendedData(rawSnapshot)) {
+                changeMode = WidgetStore.MODE_DAILY;
+            }
 
             try {
                 JSONObject root = new JSONObject(rawSnapshot);

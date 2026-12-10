@@ -73,6 +73,7 @@ type SortField =
   | "price"
   | "value"
   | "dayChange"
+  | "extendedChange"
   | "unrealized"
   | "totalReturn"
   | "weight";
@@ -86,6 +87,7 @@ const VALID_HOLDINGS_SORT_FIELDS = new Set<SortField>([
   "price",
   "value",
   "dayChange",
+  "extendedChange",
   "unrealized",
   "totalReturn",
   "weight",
@@ -133,6 +135,7 @@ function persistHoldingsSort(field: SortField, direction: SortDirection): void {
 interface HoldingsViewProps {
   portfolios: Portfolio[];
   defaultPortfolioId?: string;
+  initialPortfolioId?: string;
   initialHoldingsSort?: string;
   buckets: SerializedFifoBucket[];
   initialQuotes: Record<string, ResolvedInstrumentQuote>;
@@ -171,6 +174,7 @@ function FlashText({
 export function HoldingsView({
   portfolios: initialPortfolios,
   defaultPortfolioId = "all",
+  initialPortfolioId,
   initialHoldingsSort,
   buckets: initialBuckets,
   initialQuotes,
@@ -198,10 +202,56 @@ export function HoldingsView({
   );
 
   const parsedServerSort = parseHoldingsSortToken(initialHoldingsSort);
-  const [selectedPortfolioId, setSelectedPortfolioId] =
-    useState<string>(defaultPortfolioId);
+  const [selectedPortfolioId, setSelectedPortfolioId] = useState<string>(
+    initialPortfolioId ?? defaultPortfolioId,
+  );
   const [activeDefaultPortfolioId, setActiveDefaultPortfolioId] =
     useState<string>(defaultPortfolioId);
+
+  // Keep selected portfolio in sync with `?portfolio=<id>` deep-links from the widget
+  useEffect(() => {
+    if (!initialPortfolioId) {
+      return;
+    }
+    const isValid =
+      initialPortfolioId === "all" ||
+      holdingsPortfolios.some((p) => p.id === initialPortfolioId);
+    if (isValid) {
+      queueMicrotask(() => {
+        setSelectedPortfolioId(initialPortfolioId);
+      });
+    }
+  }, [initialPortfolioId, holdingsPortfolios]);
+
+  useEffect(() => {
+    function handleDirectWidgetPortfolioNav(event: Event) {
+      const path = (event as CustomEvent<{ path?: string }>).detail?.path;
+      if (!path || !path.startsWith("/holdings")) {
+        return;
+      }
+      try {
+        const url = new URL(path, window.location.origin);
+        const targetPortfolio = url.searchParams.get("portfolio")?.trim();
+        if (
+          targetPortfolio &&
+          (targetPortfolio === "all" ||
+            holdingsPortfolios.some((p) => p.id === targetPortfolio))
+        ) {
+          setSelectedPortfolioId(targetPortfolio);
+        }
+      } catch {
+        // Ignore malformed URLs
+      }
+    }
+
+    window.addEventListener("kestrel:navigate", handleDirectWidgetPortfolioNav);
+    return () => {
+      window.removeEventListener(
+        "kestrel:navigate",
+        handleDirectWidgetPortfolioNav,
+      );
+    };
+  }, [holdingsPortfolios]);
   const [activeTab, setActiveTab] = useState<PositionTab>("open");
   const [sortField, setSortField] = useState<SortField>(
     parsedServerSort?.field ?? "default",
@@ -554,6 +604,17 @@ export function HoldingsView({
         return compareNums(
           a.dayChangeInBase ?? a.dayChangeAmount,
           b.dayChangeInBase ?? b.dayChangeAmount,
+          sortDirection,
+        );
+      }
+      if (sortField === "extendedChange") {
+        return compareNums(
+          a.extendedChangeInBase ??
+            a.extendedChangeAmount ??
+            a.extendedChangePercent,
+          b.extendedChangeInBase ??
+            b.extendedChangeAmount ??
+            b.extendedChangePercent,
           sortDirection,
         );
       }
@@ -999,7 +1060,8 @@ export function HoldingsView({
 
         <Card className="p-4 sm:p-5">
           <p className="text-[12px] font-medium text-ink-2">
-            Day Change ({summary.baseCurrency})
+            {market.anyMarketOpen ? "Day Change" : "Last Close Change"} (
+            {summary.baseCurrency})
           </p>
           <div className="mt-2">
             <GainBadge
@@ -1008,11 +1070,31 @@ export function HoldingsView({
               percent={summary.totalDayChangePercent}
             />
           </div>
-          <p className="num mt-2 text-[12px] text-ink-2">
-            {fxUsdToSgd
-              ? `1 USD = ${fxUsdToSgd.rate} SGD`
-              : "USD/SGD rate unavailable"}
-          </p>
+          {summary.extendedSessionLabel &&
+          summary.totalExtendedChangeInBase !== null &&
+          summary.totalExtendedChangeInBase !== undefined ? (
+            <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-line pt-2.5">
+              <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-amber-400/25 bg-amber-400/10 px-2 py-0.5 text-[12px] font-medium text-amber-400">
+                <span
+                  className="h-1.5 w-1.5 rounded-full bg-amber-400"
+                  aria-hidden="true"
+                />
+                {summary.extendedSessionLabel}
+              </span>
+              <GainBadge
+                amount={summary.totalExtendedChangeInBase}
+                currency={summary.baseCurrency}
+                percent={summary.totalExtendedChangePercent ?? null}
+                size="sm"
+              />
+            </div>
+          ) : (
+            <p className="num mt-2 text-[12px] text-ink-2">
+              {fxUsdToSgd
+                ? `1 USD = ${fxUsdToSgd.rate} SGD`
+                : "USD/SGD rate unavailable"}
+            </p>
+          )}
         </Card>
 
         <Card className="p-4 sm:p-5">
@@ -1127,6 +1209,11 @@ export function HoldingsView({
                 </option>
                 <option value="totalReturn">Sort: Total return</option>
                 <option value="dayChange">Sort: Day change</option>
+                {summary.extendedSessionLabel && (
+                  <option value="extendedChange">
+                    Sort: {summary.extendedSessionLabel}
+                  </option>
+                )}
                 <option value="price">Sort: Price</option>
                 <option value="shares">
                   {activeTab === "open" ? "Sort: Shares" : "Sort: Closed trades"}
@@ -1266,7 +1353,59 @@ export function HoldingsView({
                   </div>
                 </Link>
 
-                <div className="num mt-2 flex flex-wrap items-center justify-between gap-2 text-[12px] text-ink-2">
+                {activeTab === "open" &&
+                  (row.dayChangeAmount !== null ||
+                    row.extendedChangeAmount !== null) && (
+                    <div className="mt-2.5 space-y-2 rounded-[10px] border border-line/70 bg-surface-2/65 px-3 py-2 text-[12.5px]">
+                      {row.dayChangeAmount !== null && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-ink-2">
+                            {market.anyMarketOpen ? "Today" : "Last close"}
+                          </span>
+                          <GainBadge
+                            amount={row.dayChangeAmount}
+                            currency={row.currency}
+                            percent={row.dayChangePercent}
+                            size="sm"
+                          />
+                        </div>
+                      )}
+                      {row.extendedShortLabel &&
+                        row.extendedChangeAmount !== null &&
+                        row.extendedChangeAmount !== undefined && (
+                          <div
+                            className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-1 ${
+                              row.dayChangeAmount !== null
+                                ? "border-t border-line/60 pt-2"
+                                : ""
+                            }`}
+                          >
+                            <span className="inline-flex items-center gap-1.5">
+                              <span
+                                className="h-1.5 w-1.5 rounded-full bg-amber-400"
+                                aria-hidden="true"
+                              />
+                              <span className="font-medium text-amber-400">
+                                {row.extendedLabel ?? row.extendedShortLabel}
+                              </span>
+                              {row.extendedUnitPrice && (
+                                <span className="num text-ink-2">
+                                  · {formatMoney(row.extendedUnitPrice, row.currency)}
+                                </span>
+                              )}
+                            </span>
+                            <GainBadge
+                              amount={row.extendedChangeAmount}
+                              currency={row.currency}
+                              percent={row.extendedChangePercent ?? null}
+                              size="sm"
+                            />
+                          </div>
+                        )}
+                    </div>
+                  )}
+
+                <div className="num mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-ink-2">
                   <span>
                     {activeTab === "open"
                       ? `${formatQuantity(row.sharesHeld)} sh · Avg ${formatMoney(row.averageCostPerShare, row.currency)}`
@@ -1611,10 +1750,21 @@ export function HoldingsView({
                             </div>
                             <div
                               title={row.freshnessLabel}
-                              className="font-mono text-[11px] text-ink-3"
+                              className="font-mono text-[11.5px] text-ink-3"
                             >
                               {formatCompactFreshness(row.freshnessLabel)}
                             </div>
+                            {row.extendedUnitPrice && row.extendedShortLabel && (
+                              <div
+                                title={`${row.extendedLabel ?? row.extendedShortLabel}: ${formatMoney(row.extendedUnitPrice, row.currency)}`}
+                                className="num mt-1 text-[12px] text-ink-2"
+                              >
+                                <span className="font-medium text-amber-400">
+                                  {row.extendedShortLabel}
+                                </span>{" "}
+                                {formatMoney(row.extendedUnitPrice, row.currency)}
+                              </div>
+                            )}
                           </FlashText>
                         ) : (
                           <span
@@ -1665,6 +1815,29 @@ export function HoldingsView({
                           size="sm"
                           layout="stacked"
                         />
+                        {row.extendedShortLabel &&
+                          row.extendedChangePercent !== null &&
+                          row.extendedChangePercent !== undefined && (
+                            <div
+                              title={`${row.extendedLabel ?? row.extendedShortLabel} change vs regular close`}
+                              className="mt-1.5 flex items-start justify-end gap-1.5 border-t border-line/70 pt-1.5"
+                            >
+                              <span className="mt-0.5 rounded-[5px] bg-amber-400/12 px-1.5 py-0.5 text-[11px] font-medium leading-none text-amber-400">
+                                {row.extendedShortLabel}
+                              </span>
+                              <GainBadge
+                                amount={
+                                  activeTab === "open"
+                                    ? (row.extendedChangeAmount ?? null)
+                                    : (row.extendedChangePerShare ?? null)
+                                }
+                                currency={row.currency}
+                                percent={row.extendedChangePercent}
+                                size="xs"
+                                layout="stacked"
+                              />
+                            </div>
+                          )}
                       </td>
 
                       <td className="whitespace-nowrap px-2 py-3 text-right">

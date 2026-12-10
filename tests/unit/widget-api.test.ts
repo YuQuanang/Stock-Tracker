@@ -325,4 +325,81 @@ describe("Widget Portfolio Valuation & Formatting Service", () => {
     expect(payload.holdings[0].totalAbsFormatted).toBe("+US$56.38");
     expect(payload.holdings[1].totalAbsFormatted).toBe("+US$31.80");
   });
+
+  it("serializes pre-market summary & per-holding fields while preserving last-close day change", () => {
+    const preMarketQuotes: Record<string, ResolvedInstrumentQuote> = {
+      AAPL: {
+        ...quotesBySymbol.AAPL,
+        extendedQuote: {
+          session: "pre",
+          label: "Pre-market",
+          shortLabel: "Pre",
+          price: "256",
+          change: "6",
+          changePercent: "2.40",
+          asOf: "2026-12-01T12:00:00.000Z",
+        },
+      },
+      "D05.SI": quotesBySymbol["D05.SI"],
+    };
+
+    const payload = buildWidgetPortfolioPayload({
+      requestedPortfolioId: "all",
+      portfolios,
+      defaultPortfolioId: "all",
+      buckets,
+      quotesBySymbol: preMarketQuotes,
+      fxUsdToSgd: "1.30",
+      baseCurrency: "SGD",
+      now: new Date("2026-12-01T12:05:00.000Z"),
+    });
+
+    // Regular previous close day change stays intact
+    expect(payload.summary.dayChangeAbsFormatted).toBe("+$15.00");
+    // Pre-market summary: 10 * +US$6 * 1.30 = +S$78.00 over S$7,650.00 total = +1.02%
+    expect(payload.summary.extendedSessionLabel).toBe("Pre-market");
+    expect(payload.summary.extendedShortLabel).toBe("Pre");
+    expect(payload.summary.extendedChangeAbsFormatted).toBe("+$78.00");
+    expect(payload.summary.extendedChangePctFormatted).toBe("+1.02%");
+    expect(payload.summary.extendedChangeDirection).toBe("up");
+    expect(payload.summary.extendedTotalValueFormatted).toBe("$7,728.00");
+
+    const aapl = payload.holdings.find((h) => h.symbol === "AAPL");
+    const dbs = payload.holdings.find((h) => h.symbol === "D05.SI");
+    expect(aapl).toMatchObject({
+      extendedShortLabel: "Pre",
+      extendedPriceFormatted: "US$256.00",
+      extendedPctFormatted: "+2.40%",
+      extendedAbsFormatted: "+US$60.00",
+      extendedDirection: "up",
+    });
+    expect(aapl?.extendedAbsSort).toBeCloseTo(78, 6);
+    expect(dbs?.extendedPriceFormatted).toBeNull();
+    expect(dbs?.extendedAbsSort).toBeNull();
+
+    // Content hash changes when pre-market price moves
+    const tickedQuotes: Record<string, ResolvedInstrumentQuote> = {
+      ...preMarketQuotes,
+      AAPL: {
+        ...preMarketQuotes.AAPL,
+        extendedQuote: {
+          ...preMarketQuotes.AAPL.extendedQuote!,
+          price: "258",
+          change: "8",
+          changePercent: "3.20",
+        },
+      },
+    };
+    const ticked = buildWidgetPortfolioPayload({
+      requestedPortfolioId: "all",
+      portfolios,
+      defaultPortfolioId: "all",
+      buckets,
+      quotesBySymbol: tickedQuotes,
+      fxUsdToSgd: "1.30",
+      baseCurrency: "SGD",
+      now: new Date("2026-12-01T12:06:00.000Z"),
+    });
+    expect(ticked.contentHash).not.toBe(payload.contentHash);
+  });
 });

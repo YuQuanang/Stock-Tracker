@@ -8,7 +8,7 @@ A single-user, multi-currency (`SGD` / `USD`) stock and ETF portfolio tracker fo
 
 ### 1. Multi-Currency FIFO Ledger & Holdings (`/holdings`, `/holdings/[symbol]`, `/transactions`)
 - **Exact Decimal FIFO Accounting:** Evaluates open lots, closed trades, cost basis, brokerage fees, `Sell All` actions, and stock splits (`corporate_action`) chronologically per portfolio using `decimal.js` stored as exact decimal strings.
-- **Multi-Market Coverage:** Supports US equities/ETFs, SGX stocks/REITs (`.SI`), UK UCITS ETFs on LSE (`.L`), and cryptocurrencies with automatic symbol resolution and market-hours awareness.
+- **Multi-Market Coverage:** Supports US equities/ETFs, SGX stocks/REITs (`.SI`), UK UCITS ETFs on LSE (`.L`), and cryptocurrencies with automatic symbol resolution, market-hours awareness, and live US **Pre-market** / **After-hours** price and change tracking alongside the previous day's regular closing change.
 - **Dual-Currency Valuation (`SGD` & `USD`):** Stores native trade prices alongside historical purchase-date `USD/SGD` exchange rates so every position, trade, and portfolio summary can be inspected in `SGD` or `USD`.
 - **Direct Holding Adjustments & Portfolio Management:** Create, rename, or delete portfolios, choose a default portfolio, set manual price/delisted overrides, migrate retired SGX tickers, or adjust open share counts and average cost directly.
 - **Instrument Detail View (`/holdings/[symbol]`):** Interactive historical price chart (`1D`–`MAX`) with trade markers, fundamentals (52-week range, market cap, P/E, dividend yield, beta, volume, sector/industry), and **Open Lots**, **Closed Trades**, **Dividends**, and **Transactions** tabs.
@@ -40,9 +40,9 @@ Kestrel includes a native Android wrapper (`app.kestrel.folio`, Capacitor 8) con
 
 - **Mobile-Native Shell:** Constant `48px` always-minimised top bar (Kestrel wordmark + live `US · SGX` market pill), thumb-reachable bottom tab bar, hardware back-gesture support, and native window-inset handling so software keyboards never shift or clip sheet/search layouts.
 - **4-Wide Home Screen Portfolio Widget (`4×3` default, resizable):**
-  - **Header:** Portfolio selector (`All Portfolios` or any holdings portfolio), portfolio market value on the left, stacked `Day` and `Total` `GainBadge` pills on the right, last-synced timestamp, and manual refresh (`↻`).
-  - **Instant `< 16ms` Interactions:** Uses Android 12+ (`API 31+`) `RemoteViews.RemoteCollectionItems` and `FLAG_RECEIVER_FOREGROUND` broadcasts to update headers and rows atomically in a single frame, with pre-cached multi-portfolio snapshots (`snapshotsByPortfolio`) for `0ms` offline portfolio switching.
-  - **Smart Sorting & Mode Toggle:** Tapping `TOTAL ⇄` / `DAILY ⇄` toggles Column 4 between Total Unrealized P&L and Daily Change. At default sort, holdings automatically order **highest → lowest** by Total amount (in `TOTAL ⇄`) or Daily amount (in `DAILY ⇄`), normalized to base currency. Tapping `VALUE / COST` or `SH / PRICE` cycles `default → ↑ → ↓ → default`.
+  - **Header:** Portfolio label (configured in **Settings → Home Screen Widget Portfolio**; tapping the header or summary opens that exact portfolio directly on `/holdings`), portfolio market value on the left, stacked `Day` (or `Close`) and `Total` `GainBadge` pills on the right, a collapsible `Pre-market` / `After-hours` estimated value & change strip during closed regular hours, last-synced timestamp, and manual refresh (`↻`).
+  - **Instant `< 16ms` Interactions:** Uses Android 12+ (`API 31+`) `RemoteViews.RemoteCollectionItems` and `FLAG_RECEIVER_FOREGROUND` broadcasts to update headers and rows atomically in a single frame, with pre-cached multi-portfolio snapshots (`snapshotsByPortfolio`) so switching the widget portfolio in Settings updates the home screen in `0ms` offline.
+  - **Smart Sorting & Mode Toggle:** Tapping `TOTAL ⇄` / `DAILY ⇄` (and `PRE ⇄` / `AFTER ⇄` during US extended hours) cycles Column 4 between Total Unrealized P&L, Daily/Last-Close Change, and live Extended-Hours Change & Price. At default sort, holdings automatically order **highest → lowest** by the active column's dollar change normalized to base currency. Tapping `VALUE / COST` or `SH / PRICE` cycles `default → ↑ → ↓ → default`.
   - **Zero Idle Battery Drain:** Passive `AppWidgetProvider` sitting at `0%` CPU at rest, refreshed once per hour via OS-batched `WorkManager` (`requiresBatteryNotLow`) with `contentHash` short-circuiting when quotes are unchanged.
 
 ### Build Android APKs
@@ -69,7 +69,7 @@ Kestrel includes a native Android wrapper (`app.kestrel.folio`, Capacitor 8) con
 - **Mobile & Widget:** Capacitor 8 Android (`Java`, `AppWidgetProvider`, `RemoteCollectionItems`, `WorkManager`)
 - **Financial Engine & Validation:** `decimal.js`, Zod
 - **Charts & Styling:** TradingView Lightweight Charts, Tailwind CSS v4, Framer Motion
-- **Testing:** Vitest (`25` test suites / `140` unit & integration tests)
+- **Testing:** Vitest (`25` test suites / `142` unit & integration tests)
 
 ---
 

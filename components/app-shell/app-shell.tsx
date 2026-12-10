@@ -13,7 +13,7 @@ import { MobileTabBar } from "@/components/app-shell/mobile-tab-bar";
 import { BrandLogo } from "@/components/ui/brand-logo";
 import { useVisibilityRefresh } from "@/hooks/use-visibility-refresh";
 import { APP_NAME } from "@/lib/brand";
-import { fadeQuick } from "@/lib/motion";
+import { pageTransition } from "@/lib/motion";
 
 /**
  * Layout frame for every signed-in page:
@@ -37,6 +37,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       "/holdings",
       "/watchlist",
       "/benchmarks",
+      "/settings",
     ];
     const timer = window.setTimeout(() => {
       for (const route of primaryRoutes) {
@@ -44,7 +45,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           router.prefetch(route);
         }
       }
-    }, 1200);
+    }, 900);
     return () => window.clearTimeout(timer);
   }, [router]);
 
@@ -128,9 +129,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         >
           <motion.div
             key={pathname}
-            initial={{ opacity: 0.85, y: 3 }}
+            initial={{ opacity: 0.92, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={fadeQuick}
+            transition={pageTransition}
+            style={{ willChange: "transform, opacity" }}
           >
             {children}
           </motion.div>

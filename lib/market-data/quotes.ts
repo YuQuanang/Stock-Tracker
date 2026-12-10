@@ -47,6 +47,24 @@ export type PriceMarketStatus =
   | "last_close"
   | "historical";
 
+export type ExtendedMarketSession = "pre" | "post";
+
+export interface ExtendedHoursQuote {
+  session: ExtendedMarketSession;
+  /** Human-readable extended session label (`"Pre-market"` or `"After-hours"`). */
+  label: string;
+  /** Compact prefix (`"Pre"` or `"After"`). */
+  shortLabel: string;
+  /** Exact decimal string for the extended-hours trade price. */
+  price: string;
+  /** Exact decimal change vs regular session close (`price - regularClose`). */
+  change: string;
+  /** Exact decimal percentage change vs regular session close (`change / regularClose * 100`). */
+  changePercent: string;
+  /** ISO-8601 UTC timestamp when the extended-hours quote was fetched. */
+  asOf: string;
+}
+
 export interface StockPriceQuote {
   symbol: string;
   price: string;
@@ -61,6 +79,8 @@ export interface StockPriceQuote {
   /** Human-readable badge such as `"Last close, 6 Nov"` or `"Delayed ~15 min"`. */
   freshnessLabel: string;
   source: string;
+  /** Optional US pre-market or after-hours quote during closed regular hours. */
+  extendedQuote?: ExtendedHoursQuote | null;
 }
 
 const LATEST_QUOTE_OPEN_TTL_MS = 30 * 1000; // 30 seconds while session open
@@ -86,6 +106,15 @@ interface YahooChartResponse {
         exchangeName?: string;
         regularMarketPrice?: number;
         regularMarketTime?: number;
+        hasPrePostMarketData?: boolean;
+        fulldayPrice?: number;
+        fulldayChange?: number;
+        fulldayChangePercent?: number;
+        currentTradingPeriod?: {
+          pre?: { start?: number; end?: number };
+          regular?: { start?: number; end?: number };
+          post?: { start?: number; end?: number };
+        };
         chartPreviousClose?: number;
         previousClose?: number;
         exchangeTimezoneName?: string;
@@ -166,7 +195,7 @@ async function fetchLatestViaYahoo(
 
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
     yahooSymbol,
-  )}?interval=1d&range=5d`;
+  )}?interval=1d&range=5d&includePrePost=true`;
 
   const payload = await fetchProviderJson<YahooChartResponse>({
     provider: "Yahoo Finance",
@@ -290,9 +319,61 @@ async function fetchLatestViaYahoo(
         : null;
   }
 
+  const regularPriceDec = toDecimal(meta.regularMarketPrice * priceScale);
+  let extendedQuote: ExtendedHoursQuote | null = null;
+
+  if (
+    !session.isOpen &&
+    meta.hasPrePostMarketData === true &&
+    typeof meta.fulldayPrice === "number" &&
+    Number.isFinite(meta.fulldayPrice) &&
+    meta.fulldayPrice > 0
+  ) {
+    const nowUnix = Math.floor(now.getTime() / 1000);
+    const prePeriod = meta.currentTradingPeriod?.pre;
+    const postPeriod = meta.currentTradingPeriod?.post;
+    const inYahooPre =
+      typeof prePeriod?.start === "number" &&
+      typeof prePeriod?.end === "number" &&
+      nowUnix >= prePeriod.start &&
+      nowUnix < prePeriod.end;
+    const inYahooPost =
+      typeof postPeriod?.start === "number" &&
+      typeof postPeriod?.end === "number" &&
+      nowUnix >= postPeriod.start &&
+      nowUnix < postPeriod.end;
+
+    let extSession: ExtendedMarketSession | null = null;
+    if (inYahooPre || session.extendedSession === "pre-market") {
+      extSession = "pre";
+    } else if (inYahooPost || session.extendedSession === "after-hours") {
+      extSession = "post";
+    } else if (Math.abs(meta.fulldayPrice - meta.regularMarketPrice) >= 1e-6) {
+      // Settled after-hours price carried through overnight / weekend closed hours
+      extSession = "post";
+    }
+
+    if (extSession !== null) {
+      const extPriceDec = toDecimal(meta.fulldayPrice * priceScale);
+      const extDiffDec = extPriceDec.minus(regularPriceDec);
+      const extPctDec = regularPriceDec.gt(0)
+        ? extDiffDec.div(regularPriceDec).mul(100)
+        : toDecimal(0);
+      extendedQuote = {
+        session: extSession,
+        label: extSession === "pre" ? "Pre-market" : "After-hours",
+        shortLabel: extSession === "pre" ? "Pre" : "After",
+        price: toDecimalString(extPriceDec, 6),
+        change: toDecimalString(extDiffDec, 6),
+        changePercent: toDecimalString(extPctDec, 4),
+        asOf: now.toISOString(),
+      };
+    }
+  }
+
   return {
     symbol: sgdCryptoMatch ? symbol.trim().toUpperCase() : (meta.symbol ?? symbol),
-    price: toDecimalString(toDecimal(meta.regularMarketPrice * priceScale), 6),
+    price: toDecimalString(regularPriceDec, 6),
     previousClose,
     currency: normalizedCurrency,
     exchangeCode: isLse
@@ -307,6 +388,7 @@ async function fetchLatestViaYahoo(
     priceStatus,
     freshnessLabel,
     source: "yahoo",
+    extendedQuote,
   };
 }
 
@@ -700,7 +782,7 @@ export async function fetchStockPrice(
     : getMarketSessionStatus(inferMarketRegion(symbol), now);
   const ttl = isBackdated
     ? HISTORICAL_QUOTE_TTL_MS
-    : session?.isOpen
+    : session?.isOpen || session?.isExtendedOpen
       ? LATEST_QUOTE_OPEN_TTL_MS
       : LATEST_QUOTE_CLOSED_TTL_MS;
   const activeChain =

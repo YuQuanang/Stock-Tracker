@@ -140,6 +140,18 @@ export interface ValuedHoldingRow {
   dayChangeInBase: string | null;
   dayChangePercent: string | null;
 
+  /** Extended-hours (`"pre"` / `"post"`) quote & position impact during US closed hours. */
+  extendedSession?: "pre" | "post" | null;
+  extendedLabel?: string | null;
+  extendedShortLabel?: string | null;
+  extendedUnitPrice?: string | null;
+  extendedMarketValue?: string | null;
+  extendedMarketValueInBase?: string | null;
+  extendedChangePerShare?: string | null;
+  extendedChangeAmount?: string | null;
+  extendedChangeInBase?: string | null;
+  extendedChangePercent?: string | null;
+
   unrealizedPnl: string | null;
   unrealizedPnlPercent: string | null;
   unrealizedPnlInBase: string | null;
@@ -165,6 +177,12 @@ export interface HoldingsOverviewSummary {
   totalCostBasisInBase: string;
   totalDayChangeInBase: string;
   totalDayChangePercent: string | null;
+  /** Active extended-hours portfolio summary during US closed hours (null when regular session open or no US extended quotes). */
+  extendedSessionLabel?: string | null;
+  totalExtendedMarketValueInBase?: string | null;
+  totalExtendedChangeInBase?: string | null;
+  totalExtendedChangePercent?: string | null;
+  extendedOpenCount?: number;
   totalUnrealizedPnlInBase: string;
   totalUnrealizedPnlPercent: string | null;
   totalRealizedPnlInBase: string;
@@ -334,6 +352,7 @@ export function buildValuedHoldings(params: {
     group: NonNullable<ReturnType<typeof grouped.get>>;
     valuation: ReturnType<typeof computePositionValuation>;
     quote: ResolvedInstrumentQuote | undefined;
+    fxToBase: DecimalValue | null;
   }[] = [];
 
   for (const group of grouped.values()) {
@@ -392,7 +411,7 @@ export function buildValuedHoldings(params: {
 
     // Only include symbols with open shares or historical realized/dividend activity
     if (valuation.isOpenPosition || valuation.isClosedPosition) {
-      intermediate.push({ group, valuation, quote });
+      intermediate.push({ group, valuation, quote, fxToBase });
     }
   }
 
@@ -407,6 +426,10 @@ export function buildValuedHoldings(params: {
   let totalCostBasisAllOpenInBase = ZERO;
   let totalDayChangeInBase = ZERO;
   let totalPrevDayMarketValueInBase = ZERO;
+  let totalExtendedChangeInBase = ZERO;
+  let extendedOpenCount = 0;
+  let hasPreMarketOpen = false;
+  let hasPostMarketOpen = false;
   let totalRealizedPnlInBase = ZERO;
   let totalDividendsInBase = ZERO;
   let openCount = 0;
@@ -414,8 +437,40 @@ export function buildValuedHoldings(params: {
   const unpricedOpenSymbols: string[] = [];
 
   const rows: ValuedHoldingRow[] = intermediate.map((item, idx) => {
-    const { group, valuation, quote } = item;
+    const { group, valuation, quote, fxToBase } = item;
     const weight = weights[idx];
+
+    const extQuote =
+      !group.isDelisted && group.manualPrice === null
+        ? (quote?.extendedQuote ?? null)
+        : null;
+    const extUnitPriceDec = extQuote ? toDecimal(extQuote.price) : null;
+    const extChangePerShareDec = extQuote ? toDecimal(extQuote.change) : null;
+    const extChangePctDec = extQuote ? toDecimal(extQuote.changePercent) : null;
+    const extMvDec =
+      valuation.isOpenPosition && extUnitPriceDec !== null
+        ? valuation.sharesHeld.mul(extUnitPriceDec)
+        : null;
+    const extChangeAmtDec =
+      valuation.isOpenPosition && extChangePerShareDec !== null
+        ? valuation.sharesHeld.mul(extChangePerShareDec)
+        : null;
+    const extMvBaseDec =
+      extMvDec !== null && fxToBase !== null ? extMvDec.mul(fxToBase) : null;
+    const extChangeBaseDec =
+      extChangeAmtDec !== null && fxToBase !== null
+        ? extChangeAmtDec.mul(fxToBase)
+        : null;
+
+    if (valuation.isOpenPosition && extQuote && extChangeBaseDec !== null) {
+      extendedOpenCount += 1;
+      totalExtendedChangeInBase = totalExtendedChangeInBase.plus(extChangeBaseDec);
+      if (extQuote.session === "pre") {
+        hasPreMarketOpen = true;
+      } else {
+        hasPostMarketOpen = true;
+      }
+    }
 
     if (valuation.isOpenPosition) {
       openCount += 1;
@@ -515,6 +570,17 @@ export function buildValuedHoldings(params: {
       dayChangeInBase: toNullableDecimalString(valuation.dayChangeInBase, 6),
       dayChangePercent: toNullableDecimalString(valuation.dayChangePercent, 2),
 
+      extendedSession: extQuote?.session ?? null,
+      extendedLabel: extQuote?.label ?? null,
+      extendedShortLabel: extQuote?.shortLabel ?? null,
+      extendedUnitPrice: toNullableDecimalString(extUnitPriceDec, 6),
+      extendedMarketValue: toNullableDecimalString(extMvDec, 6),
+      extendedMarketValueInBase: toNullableDecimalString(extMvBaseDec, 6),
+      extendedChangePerShare: toNullableDecimalString(extChangePerShareDec, 6),
+      extendedChangeAmount: toNullableDecimalString(extChangeAmtDec, 6),
+      extendedChangeInBase: toNullableDecimalString(extChangeBaseDec, 6),
+      extendedChangePercent: toNullableDecimalString(extChangePctDec, 2),
+
       unrealizedPnl: toNullableDecimalString(valuation.unrealizedPnl, 6),
       unrealizedPnlPercent: toNullableDecimalString(
         valuation.unrealizedPnlPercent,
@@ -569,6 +635,26 @@ export function buildValuedHoldings(params: {
     .plus(totalRealizedPnlInBase)
     .plus(totalDividendsInBase);
 
+  const extendedSessionLabel =
+    extendedOpenCount > 0
+      ? hasPreMarketOpen
+        ? "Pre-market"
+        : hasPostMarketOpen
+          ? "After-hours"
+          : null
+      : null;
+  const totalExtendedMarketValueDec =
+    extendedOpenCount > 0
+      ? totalMarketValueInBase.plus(totalExtendedChangeInBase)
+      : null;
+  const totalExtendedChangePctDec =
+    extendedOpenCount > 0
+      ? safeDivide(
+          totalExtendedChangeInBase.mul(HUNDRED),
+          totalMarketValueInBase,
+        )
+      : null;
+
   return {
     rows,
     summary: {
@@ -577,6 +663,20 @@ export function buildValuedHoldings(params: {
       totalCostBasisInBase: toDecimalString(totalCostBasisAllOpenInBase, 2),
       totalDayChangeInBase: toDecimalString(totalDayChangeInBase, 2),
       totalDayChangePercent: toNullableDecimalString(totalDayChangePercent, 2),
+      extendedSessionLabel,
+      totalExtendedMarketValueInBase: toNullableDecimalString(
+        totalExtendedMarketValueDec,
+        2,
+      ),
+      totalExtendedChangeInBase:
+        extendedOpenCount > 0
+          ? toDecimalString(totalExtendedChangeInBase, 2)
+          : null,
+      totalExtendedChangePercent: toNullableDecimalString(
+        totalExtendedChangePctDec,
+        2,
+      ),
+      extendedOpenCount,
       totalUnrealizedPnlInBase: toDecimalString(totalUnrealizedPnlInBase, 2),
       totalUnrealizedPnlPercent: toNullableDecimalString(
         totalUnrealizedPnlPercent,

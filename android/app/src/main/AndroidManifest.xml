@@ -26,18 +26,6 @@
 
         </activity>
 
-        <!-- Portfolio Picker Bottom Sheet for Home Screen Widget -->
-        <activity
-            android:name=".widget.PortfolioWidgetConfigureActivity"
-            android:label="@string/widget_name"
-            android:theme="@style/AppTheme.WidgetConfigureSheet"
-            android:excludeFromRecents="true"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
-            </intent-filter>
-        </activity>
-
         <!-- Passive 4-Wide Home Screen Portfolio Widget -->
         <receiver
             android:name=".widget.PortfolioWidgetProvider"

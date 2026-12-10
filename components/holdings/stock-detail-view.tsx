@@ -668,6 +668,42 @@ export function StockDetailView({
                     {effectiveFreshnessLabel}
                   </span>
                 </div>
+                {!hasActiveOverride && liveQuote?.extendedQuote && (
+                  <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-[10px] border border-amber-400/25 bg-amber-400/10 px-3.5 py-2 text-[13px] sm:inline-flex sm:justify-end">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-amber-400">
+                      <span
+                        className="h-1.5 w-1.5 rounded-full bg-amber-400"
+                        aria-hidden="true"
+                      />
+                      {liveQuote.extendedQuote.label}
+                    </span>
+                    <span className="num font-semibold text-ink">
+                      {formatMoney(
+                        liveQuote.extendedQuote.price,
+                        instrument.currency,
+                      )}
+                    </span>
+                    <GainBadge
+                      amount={liveQuote.extendedQuote.change}
+                      currency={instrument.currency}
+                      percent={liveQuote.extendedQuote.changePercent}
+                      size="sm"
+                      pill
+                    />
+                    {valuedRow?.isOpenPosition &&
+                      valuedRow.extendedChangeAmount && (
+                        <span className="num whitespace-nowrap text-[12.5px] text-ink-2">
+                          (
+                          {formatMoney(
+                            valuedRow.extendedChangeAmount,
+                            instrument.currency,
+                            { signed: true },
+                          )}{" "}
+                          position)
+                        </span>
+                      )}
+                  </div>
+                )}
               </>
             ) : (
               <div>

@@ -132,6 +132,10 @@ export interface MoverViewRow {
   marketValueInBase: string | null;
   dayChangeInBase: string | null;
   dayChangePercent: string | null;
+  extendedLabel?: string | null;
+  extendedShortLabel?: string | null;
+  extendedChangeInBase?: string | null;
+  extendedChangePercent?: string | null;
   unrealizedPnlInBase: string | null;
   unrealizedPnlPercent: string | null;
   totalReturnInBase: string | null;
@@ -258,6 +262,9 @@ export interface PortfolioAnalyticsSnapshot {
   movers: {
     topGainersToday: MoverViewRow[];
     topLosersToday: MoverViewRow[];
+    extendedSessionLabel?: string | null;
+    topGainersExtended?: MoverViewRow[];
+    topLosersExtended?: MoverViewRow[];
     topGainersAllTime: MoverViewRow[];
     topLosersAllTime: MoverViewRow[];
   };
@@ -445,6 +452,10 @@ function toMoverViewRow(row: ValuedHoldingRow): MoverViewRow {
     marketValueInBase: row.marketValueInBase,
     dayChangeInBase: row.dayChangeInBase,
     dayChangePercent: row.dayChangePercent,
+    extendedLabel: row.extendedLabel ?? null,
+    extendedShortLabel: row.extendedShortLabel ?? null,
+    extendedChangeInBase: row.extendedChangeInBase ?? null,
+    extendedChangePercent: row.extendedChangePercent ?? null,
     unrealizedPnlInBase: row.unrealizedPnlInBase,
     unrealizedPnlPercent: row.unrealizedPnlPercent,
     totalReturnInBase: row.totalReturnInBase,
@@ -1385,6 +1396,31 @@ export async function computePortfolioAnalytics(
     .slice(0, 5)
     .map(toMoverViewRow);
 
+  const pricedWithExtendedChange = pricedOpenHoldings.filter(
+    (h) =>
+      h.extendedChangePercent !== null &&
+      h.extendedChangePercent !== undefined,
+  );
+  const topGainersExtended = [...pricedWithExtendedChange]
+    .filter((h) => toDecimal(h.extendedChangePercent!).gt(ZERO))
+    .sort((a, b) =>
+      toDecimal(b.extendedChangePercent!).cmp(
+        toDecimal(a.extendedChangePercent!),
+      ),
+    )
+    .slice(0, 5)
+    .map(toMoverViewRow);
+
+  const topLosersExtended = [...pricedWithExtendedChange]
+    .filter((h) => toDecimal(h.extendedChangePercent!).lt(ZERO))
+    .sort((a, b) =>
+      toDecimal(a.extendedChangePercent!).cmp(
+        toDecimal(b.extendedChangePercent!),
+      ),
+    )
+    .slice(0, 5)
+    .map(toMoverViewRow);
+
   const pricedWithTotalReturn = pricedOpenHoldings.filter(
     (h) => h.unrealizedPnlPercent !== null,
   );
@@ -1673,6 +1709,9 @@ export async function computePortfolioAnalytics(
     movers: {
       topGainersToday,
       topLosersToday,
+      extendedSessionLabel: summary.extendedSessionLabel ?? null,
+      topGainersExtended,
+      topLosersExtended,
       topGainersAllTime,
       topLosersAllTime,
     },

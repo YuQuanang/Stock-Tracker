@@ -92,24 +92,32 @@ function MoverItemRow({
   currency,
 }: {
   row: MoverViewRow;
-  mode: "today" | "all-time";
+  mode: "today" | "extended" | "all-time";
   currency: "SGD" | "USD";
 }) {
   const pct =
-    mode === "today" ? row.dayChangePercent : row.unrealizedPnlPercent;
+    mode === "extended"
+      ? (row.extendedChangePercent ?? null)
+      : mode === "today"
+        ? row.dayChangePercent
+        : row.unrealizedPnlPercent;
   const amt =
-    mode === "today" ? row.dayChangeInBase : row.unrealizedPnlInBase;
+    mode === "extended"
+      ? (row.extendedChangeInBase ?? null)
+      : mode === "today"
+        ? row.dayChangeInBase
+        : row.unrealizedPnlInBase;
 
   return (
     <Link
       href={`/holdings/${encodeURIComponent(row.symbol)}`}
-      className="-mx-1.5 flex items-center justify-between gap-3 rounded-[10px] px-2 py-2 text-[14px] transition-colors hover:bg-surface-2"
+      className="-mx-1.5 flex items-center justify-between gap-3 rounded-[10px] px-2 py-2.5 text-[14px] transition-colors hover:bg-surface-2"
     >
-      <div className="min-w-0">
-        <p className="font-mono truncate text-[13.5px] font-semibold text-ink">
+      <div className="min-w-0 flex-1">
+        <p className="font-mono truncate text-[14px] font-semibold text-ink">
           {row.displaySymbol}
         </p>
-        <p className="truncate text-[12px] text-ink-2">
+        <p className="truncate text-[12.5px] text-ink-2">
           {row.name ?? row.symbol}
         </p>
       </div>
@@ -120,6 +128,33 @@ function MoverItemRow({
           percent={pct}
           size="sm"
         />
+        {mode === "today" &&
+          row.extendedShortLabel &&
+          row.extendedChangePercent !== null &&
+          row.extendedChangePercent !== undefined && (
+            <div className="mt-1 flex items-center justify-end gap-1.5">
+              <span className="text-[12px] font-medium text-amber-400">
+                {row.extendedShortLabel}
+              </span>
+              <GainBadge
+                amount={row.extendedChangeInBase ?? null}
+                currency={currency}
+                percent={row.extendedChangePercent}
+                size="xs"
+              />
+            </div>
+          )}
+        {mode === "extended" && row.dayChangePercent !== null && (
+          <div className="mt-1 flex items-center justify-end gap-1.5">
+            <span className="text-[12px] text-ink-3">Close</span>
+            <GainBadge
+              amount={row.dayChangeInBase}
+              currency={currency}
+              percent={row.dayChangePercent}
+              size="xs"
+            />
+          </div>
+        )}
       </div>
     </Link>
   );
@@ -136,7 +171,7 @@ function MoverListSection({
   title: string;
   emptyLabel: string;
   rows: readonly MoverViewRow[];
-  mode: "today" | "all-time";
+  mode: "today" | "extended" | "all-time";
   currency: "SGD" | "USD";
   isExpanded: boolean;
 }) {
@@ -210,7 +245,7 @@ function MoverSummaryCard({
   secondaryTitle: string;
   secondaryEmpty: string;
   secondaryRows: readonly MoverViewRow[];
-  mode: "today" | "all-time";
+  mode: "today" | "extended" | "all-time";
   currency: "SGD" | "USD";
 }) {
   const [isExpanded, setIsExpanded] = useState(false);
@@ -220,7 +255,7 @@ function MoverSummaryCard({
 
   return (
     <Card className="space-y-4 p-4 sm:p-5">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5">
         <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-ink">
           {title}
         </h2>
@@ -296,6 +331,9 @@ export function DashboardView({
   const [scopeError, setScopeError] = useState<string | null>(null);
   const [isQualityExpanded, setIsQualityExpanded] = useState(false);
   const [isAllocationExpanded, setIsAllocationExpanded] = useState(false);
+  const [moverSessionView, setMoverSessionView] = useState<"today" | "extended">(
+    "today",
+  );
   const [valueChartRange, setValueChartRange] =
     useState<AnalyticsChartRange>("1Y");
   const requestSeqRef = useRef(0);
@@ -796,16 +834,48 @@ export function DashboardView({
                   locale,
                 })}
               </p>
-              <div className="flex items-center gap-1.5 text-[14px]">
-                <span className="text-[12px] text-ink-2">Today:</span>
+              <div className="flex items-center gap-2 text-[14px]">
+                <span className="text-[13px] text-ink-2">
+                  {livePoll.market.anyMarketOpen ? "Today:" : "Last close:"}
+                </span>
                 <GainBadge
                   amount={summary.totalDayChangeInBase}
                   currency={currency}
                   percent={summary.totalDayChangePercent}
                   size="sm"
+                  pill
                 />
               </div>
             </div>
+            {summary.extendedSessionLabel &&
+              summary.totalExtendedChangeInBase !== null &&
+              summary.totalExtendedChangeInBase !== undefined && (
+                <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-[10px] border border-amber-400/20 bg-amber-400/[0.06] px-3 py-2 text-[13px] sm:inline-flex">
+                  <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-amber-400/25 bg-amber-400/12 px-2 py-0.5 text-[12px] font-semibold text-amber-400">
+                    <span
+                      className="h-1.5 w-1.5 rounded-full bg-amber-400"
+                      aria-hidden="true"
+                    />
+                    {summary.extendedSessionLabel}
+                  </span>
+                  <GainBadge
+                    amount={summary.totalExtendedChangeInBase}
+                    currency={currency}
+                    percent={summary.totalExtendedChangePercent ?? null}
+                    size="sm"
+                  />
+                  {summary.totalExtendedMarketValueInBase && (
+                    <span className="num whitespace-nowrap text-[12.5px] text-ink-2">
+                      · Est.{" "}
+                      {formatMoney(
+                        summary.totalExtendedMarketValueInBase,
+                        currency,
+                        { locale },
+                      )}
+                    </span>
+                  )}
+                </div>
+              )}
           </div>
 
           {recentSparkValues.length >= 2 && (
@@ -1305,26 +1375,80 @@ export function DashboardView({
 
         {/* Row 4: Movers Today & All-Time Open Performers */}
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
-          <MoverSummaryCard
-            title="Today's Movers"
-            headerRight={
-              <Link
-                href="/holdings"
-                className="inline-flex items-center gap-1 text-[13px] font-medium text-accent hover:underline"
-              >
-                Holdings
-                <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
-              </Link>
-            }
-            primaryTitle="Top Gainers"
-            primaryEmpty="No priced holdings gaining today."
-            primaryRows={snapshot.movers.topGainersToday}
-            secondaryTitle="Top Losers"
-            secondaryEmpty="No priced holdings declining today."
-            secondaryRows={snapshot.movers.topLosersToday}
-            mode="today"
-            currency={currency}
-          />
+          {(() => {
+            const hasExtendedMovers =
+              Boolean(snapshot.movers.extendedSessionLabel) &&
+              ((snapshot.movers.topGainersExtended?.length ?? 0) > 0 ||
+                (snapshot.movers.topLosersExtended?.length ?? 0) > 0);
+            const activeMoverMode: "today" | "extended" =
+              hasExtendedMovers && moverSessionView === "extended"
+                ? "extended"
+                : "today";
+            const extLabel =
+              snapshot.movers.extendedSessionLabel ?? "Pre-market";
+
+            return (
+              <MoverSummaryCard
+                title={
+                  activeMoverMode === "extended"
+                    ? `${extLabel} Movers`
+                    : "Today's Movers"
+                }
+                headerRight={
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    {hasExtendedMovers && (
+                      <SegmentedControl
+                        ariaLabel="Mover session view"
+                        layoutId="dashboard-mover-session-seg"
+                        size="sm"
+                        value={activeMoverMode}
+                        options={[
+                          { value: "today", label: "Close" },
+                          { value: "extended", label: extLabel },
+                        ]}
+                        onChange={(next) => setMoverSessionView(next)}
+                      />
+                    )}
+                    <Link
+                      href="/holdings"
+                      className="inline-flex items-center gap-1 whitespace-nowrap text-[13px] font-medium text-accent hover:underline"
+                    >
+                      Holdings
+                      <ArrowRight
+                        size={16}
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
+                    </Link>
+                  </div>
+                }
+                primaryTitle="Top Gainers"
+                primaryEmpty={
+                  activeMoverMode === "extended"
+                    ? `No holdings gaining in ${extLabel.toLowerCase()}.`
+                    : "No priced holdings gaining today."
+                }
+                primaryRows={
+                  activeMoverMode === "extended"
+                    ? (snapshot.movers.topGainersExtended ?? [])
+                    : snapshot.movers.topGainersToday
+                }
+                secondaryTitle="Top Losers"
+                secondaryEmpty={
+                  activeMoverMode === "extended"
+                    ? `No holdings declining in ${extLabel.toLowerCase()}.`
+                    : "No priced holdings declining today."
+                }
+                secondaryRows={
+                  activeMoverMode === "extended"
+                    ? (snapshot.movers.topLosersExtended ?? [])
+                    : snapshot.movers.topLosersToday
+                }
+                mode={activeMoverMode}
+                currency={currency}
+              />
+            );
+          })()}
 
           <MoverSummaryCard
             title="All-Time Open Performers"

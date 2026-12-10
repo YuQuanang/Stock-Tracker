@@ -13,7 +13,6 @@
         android:id="@+id/widget_header_container"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:animateLayoutChanges="true"
         android:background="@drawable/bg_widget_header"
         android:orientation="vertical"
         android:paddingLeft="12dp"
@@ -21,7 +20,7 @@
         android:paddingRight="12dp"
         android:paddingBottom="8dp">
 
-        <!-- Row 1: Portfolio Selector Pill + Updated Timestamp + Manual Refresh Button -->
+        <!-- Row 1: Portfolio Label (opens Holdings) + Updated Timestamp + Manual Refresh Button -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -31,10 +30,12 @@
             <LinearLayout
                 android:id="@+id/widget_portfolio_selector"
                 android:layout_width="0dp"
-                android:layout_height="26dp"
+                android:layout_height="28dp"
                 android:layout_weight="1"
+                android:background="@drawable/bg_header_sort_ripple"
                 android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:paddingEnd="6dp">
 
                 <ImageView
                     android:layout_width="18dp"
@@ -46,21 +47,14 @@
                     android:id="@+id/widget_portfolio_name"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
+                    android:layout_marginStart="7dp"
                     android:ellipsize="end"
-                    android:maxWidth="185dp"
+                    android:maxWidth="210dp"
                     android:singleLine="true"
-                    android:text="Main Portfolio"
+                    android:text="All Portfolios"
                     android:textColor="@color/kestrel_ink"
-                    android:textSize="14sp"
+                    android:textSize="14.5sp"
                     android:textStyle="bold" />
-
-                <ImageView
-                    android:layout_width="13dp"
-                    android:layout_height="13dp"
-                    android:layout_marginStart="4dp"
-                    android:contentDescription="Switch portfolio"
-                    android:src="@drawable/ic_widget_chevron" />
             </LinearLayout>
 
             <TextView
@@ -152,6 +146,7 @@
                     android:orientation="horizontal">
 
                     <TextView
+                        android:id="@+id/widget_day_label"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginEnd="5dp"
@@ -212,6 +207,63 @@
                         android:textStyle="bold" />
                 </LinearLayout>
             </LinearLayout>
+        </LinearLayout>
+
+        <!-- Row 3 (Collapsible): Live Pre-Market / After-Hours Strip during closed regular hours -->
+        <LinearLayout
+            android:id="@+id/widget_extended_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/widget_extended_session_pill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_badge_extended_amber"
+                android:paddingLeft="6dp"
+                android:paddingTop="1.5dp"
+                android:paddingRight="6dp"
+                android:paddingBottom="1.5dp"
+                android:singleLine="true"
+                android:text="Pre-market"
+                android:textColor="@color/kestrel_extended_amber"
+                android:textSize="10.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_extended_est_value"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:fontFeatureSettings="tnum"
+                android:singleLine="true"
+                android:text=""
+                android:textColor="@color/kestrel_ink_2"
+                android:textSize="11.5sp" />
+
+            <TextView
+                android:id="@+id/widget_extended_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_badge_flat"
+                android:ellipsize="end"
+                android:fontFeatureSettings="tnum"
+                android:paddingLeft="6dp"
+                android:paddingTop="1.5dp"
+                android:paddingRight="6dp"
+                android:paddingBottom="1.5dp"
+                android:singleLine="true"
+                android:text="—"
+                android:textColor="@color/kestrel_ink_2"
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
 

@@ -4,7 +4,7 @@ import { AnimatePresence, motion, useDragControls } from "framer-motion";
 import { X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useVirtualKeyboardOpen } from "@/hooks/use-virtual-keyboard";
-import { fadeQuick, springSmooth } from "@/lib/motion";
+import { fadeQuick, sheetDismiss, springSmooth } from "@/lib/motion";
 
 interface SheetProps {
   isOpen: boolean;
@@ -92,10 +92,10 @@ export function Sheet({
                 onClose();
               }
             }}
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 18 }}
-            transition={springSmooth}
+            initial={{ opacity: 0, y: 28 }}
+            animate={{ opacity: 1, y: 0, transition: springSmooth }}
+            exit={{ opacity: 0, y: 20, transition: sheetDismiss }}
+            style={{ willChange: "transform, opacity" }}
             onMouseDown={(event) => event.stopPropagation()}
             className={`flex w-full flex-col overflow-hidden rounded-t-[16px] border border-line bg-surface shadow-raised sm:max-h-[88dvh] sm:rounded-[16px] ${
               isKeyboardOpen ? "max-h-[calc(100dvh-0.375rem)]" : "max-h-[92dvh]"

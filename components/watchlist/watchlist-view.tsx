@@ -75,7 +75,12 @@ import {
   type ValuedWatchlistItem,
 } from "@/lib/watchlist/valuation";
 
-type SortMode = "custom" | "dayChange" | "paperReturn" | "symbol";
+type SortMode =
+  | "custom"
+  | "dayChange"
+  | "extendedChange"
+  | "paperReturn"
+  | "symbol";
 
 interface ConvertToBuyTarget {
   key: string;
@@ -689,6 +694,11 @@ export function WatchlistView({
             parseSortableNumber(a.dayChangePercent),
             parseSortableNumber(b.dayChangePercent),
           );
+        case "extendedChange":
+          return compareNullableDesc(
+            parseSortableNumber(a.extendedChangePercent ?? null),
+            parseSortableNumber(b.extendedChangePercent ?? null),
+          );
         case "paperReturn":
           return compareNullableDesc(
             parseSortableNumber(a.paperGainPercent),
@@ -1209,6 +1219,9 @@ export function WatchlistView({
                 >
                   <option value="custom">Sort: Custom order</option>
                   <option value="dayChange">Sort: Day change %</option>
+                  <option value="extendedChange">
+                    Sort: Pre-market / Extended %
+                  </option>
                   <option value="paperReturn">Sort: Paper return %</option>
                   <option value="symbol">Sort: Symbol A–Z</option>
                 </select>
@@ -1380,6 +1393,32 @@ export function WatchlistView({
                               )}
                             </div>
                           </Link>
+
+                          {item.extendedUnitPrice && item.extendedLabel && (
+                            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-[10px] border border-amber-400/20 bg-amber-400/8 px-3 py-2 text-[13px]">
+                              <span className="inline-flex items-center gap-1.5 font-medium text-amber-400">
+                                <span
+                                  className="h-1.5 w-1.5 rounded-full bg-amber-400"
+                                  aria-hidden="true"
+                                />
+                                {item.extendedLabel}
+                              </span>
+                              <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                                <span className="num font-semibold text-ink">
+                                  {formatMoney(
+                                    item.extendedUnitPrice,
+                                    item.currency,
+                                  )}
+                                </span>
+                                <GainBadge
+                                  amount={item.extendedChange ?? null}
+                                  currency={item.currency}
+                                  percent={item.extendedChangePercent ?? null}
+                                  size="sm"
+                                />
+                              </div>
+                            </div>
+                          )}
 
                           {/* Meta details row: freshness & alert price */}
                           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3 text-[12px] text-ink-2">
@@ -1659,10 +1698,25 @@ export function WatchlistView({
                                       </div>
                                       <div
                                         title={item.freshnessLabel}
-                                        className="font-mono text-[11px] text-ink-3"
+                                        className="font-mono text-[11.5px] text-ink-3"
                                       >
                                         {formatCompactFreshness(item.freshnessLabel)}
                                       </div>
+                                      {item.extendedUnitPrice &&
+                                        item.extendedShortLabel && (
+                                          <div
+                                            title={`${item.extendedLabel ?? item.extendedShortLabel}: ${formatMoney(item.extendedUnitPrice, item.currency)}`}
+                                            className="num mt-1 text-[12px] text-ink-2"
+                                          >
+                                            <span className="font-medium text-amber-400">
+                                              {item.extendedShortLabel}
+                                            </span>{" "}
+                                            {formatMoney(
+                                              item.extendedUnitPrice,
+                                              item.currency,
+                                            )}
+                                          </div>
+                                        )}
                                     </FlashPrice>
                                   ) : (
                                     <span
@@ -1677,13 +1731,35 @@ export function WatchlistView({
                                 <td className="whitespace-nowrap px-2.5 py-3 text-right align-middle">
                                   {item.dayChange !== null &&
                                   item.dayChangePercent !== null ? (
-                                    <GainBadge
-                                      amount={item.dayChange}
-                                      currency={item.currency}
-                                      percent={item.dayChangePercent}
-                                      size="sm"
-                                      layout="stacked"
-                                    />
+                                    <div>
+                                      <GainBadge
+                                        amount={item.dayChange}
+                                        currency={item.currency}
+                                        percent={item.dayChangePercent}
+                                        size="sm"
+                                        layout="stacked"
+                                      />
+                                      {item.extendedShortLabel &&
+                                        item.extendedChangePercent !== null &&
+                                        item.extendedChangePercent !==
+                                          undefined && (
+                                          <div
+                                            title={`${item.extendedLabel ?? item.extendedShortLabel} change vs regular close`}
+                                            className="mt-1.5 flex items-start justify-end gap-1.5 border-t border-line/70 pt-1.5"
+                                          >
+                                            <span className="mt-0.5 rounded-[5px] bg-amber-400/12 px-1.5 py-0.5 text-[11px] font-medium leading-none text-amber-400">
+                                              {item.extendedShortLabel}
+                                            </span>
+                                            <GainBadge
+                                              amount={item.extendedChange ?? null}
+                                              currency={item.currency}
+                                              percent={item.extendedChangePercent}
+                                              size="xs"
+                                              layout="stacked"
+                                            />
+                                          </div>
+                                        )}
+                                    </div>
                                   ) : (
                                     <span className="text-ink-3">—</span>
                                   )}

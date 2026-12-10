@@ -40,7 +40,7 @@ export function GainBadge({
       : size === "md"
         ? "text-[13.5px] font-medium"
         : size === "xs"
-          ? "text-[11.5px] font-medium"
+          ? "text-[12px] font-medium"
           : "text-[12.5px] font-medium";
 
   if (!Number.isFinite(numericBasis)) {
@@ -69,18 +69,18 @@ export function GainBadge({
         : "text-[16px] font-semibold tracking-[-0.015em]"
       : size === "xs"
         ? pill
-          ? "px-1.5 py-0.5 text-[11.5px] font-medium"
-          : "text-[11.5px] font-medium"
+          ? "px-2 py-0.5 text-[12px] font-medium"
+          : "text-[12px] font-medium"
         : size === "sm"
           ? pill
-            ? "px-2 py-0.5 text-[12px] font-medium"
-            : "text-[12px] font-medium"
+            ? "px-2 py-0.5 text-[12.5px] font-medium"
+            : "text-[12.5px] font-medium"
           : pill
             ? "px-2 py-0.5 text-[13px] font-medium"
             : "text-[13.5px] font-medium";
 
-  const iconSize = size === "lg" ? 16 : size === "xs" ? 11 : 14;
-  const gapClass = size === "xs" ? "gap-px" : "gap-0.5";
+  const iconSize = size === "lg" ? 16 : size === "xs" ? 12 : 14;
+  const gapClass = size === "xs" ? "gap-0.5" : "gap-0.5";
 
   const formattedAmount =
     amount !== null && amount !== undefined && amount !== ""
@@ -105,14 +105,14 @@ export function GainBadge({
       size === "lg"
         ? "text-[13px]"
         : size === "xs"
-          ? "text-[10.5px]"
+          ? "text-[11.5px]"
           : size === "sm"
-            ? "text-[11px]"
-            : "text-[11.5px]";
+            ? "text-[11.5px]"
+            : "text-[12px]";
 
     return (
       <span
-        className={`num inline-flex flex-col items-end rounded-[8px] leading-tight ${toneClasses} ${sizeClasses}`}
+        className={`num inline-flex flex-col items-end whitespace-nowrap rounded-[8px] leading-tight ${toneClasses} ${sizeClasses}`}
       >
         <span className={`inline-flex items-center ${gapClass}`}>
           {arrowIcon}
@@ -129,7 +129,7 @@ export function GainBadge({
 
   return (
     <span
-      className={`num inline-flex items-center ${gapClass} rounded-[8px] ${toneClasses} ${sizeClasses}`}
+      className={`num inline-flex items-center whitespace-nowrap ${gapClass} rounded-[8px] ${toneClasses} ${sizeClasses}`}
     >
       {arrowIcon}
       {formattedAmount && <span>{formattedAmount}</span>}

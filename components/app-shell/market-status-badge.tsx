@@ -56,14 +56,64 @@ function formatScheduleLine(
     : "Market closed";
 }
 
-function StatusDot({ isOpen }: { isOpen: boolean }) {
+type VenueDotState = "open" | "extended" | "closed";
+
+function resolveVenueDisplay(session: ExtendedMarketSessionStatus | null): {
+  dotState: VenueDotState;
+  shortStatus: string;
+  fullStatus: string;
+  textClass: string;
+} {
+  if (!session) {
+    return {
+      dotState: "closed",
+      shortStatus: "…",
+      fullStatus: "…",
+      textClass: "font-medium text-ink-3",
+    };
+  }
+  if (session.isOpen) {
+    return {
+      dotState: "open",
+      shortStatus: "Open",
+      fullStatus: "Open",
+      textClass: "font-medium text-accent",
+    };
+  }
+  if (session.extendedSession === "pre-market") {
+    return {
+      dotState: "extended",
+      shortStatus: "Pre",
+      fullStatus: "Pre-market",
+      textClass: "font-medium text-amber-400",
+    };
+  }
+  if (session.extendedSession === "after-hours") {
+    return {
+      dotState: "extended",
+      shortStatus: "After",
+      fullStatus: "After-hours",
+      textClass: "font-medium text-amber-400",
+    };
+  }
+  return {
+    dotState: "closed",
+    shortStatus: "Closed",
+    fullStatus: "Closed",
+    textClass: "font-medium text-ink-3",
+  };
+}
+
+function StatusDot({ state }: { state: VenueDotState }) {
+  const dotColor =
+    state === "open"
+      ? "bg-accent"
+      : state === "extended"
+        ? "bg-amber-400"
+        : "bg-ink-3";
   return (
     <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
-      <span
-        className={`relative inline-flex h-2 w-2 rounded-full ${
-          isOpen ? "bg-accent" : "bg-ink-3"
-        }`}
-      />
+      <span className={`relative inline-flex h-2 w-2 rounded-full ${dotColor}`} />
     </span>
   );
 }
@@ -106,15 +156,15 @@ export function MarketStatusBadge({
         className="flex flex-col items-center gap-1.5"
       >
         {venues.map(({ code, fullLabel, session }) => {
-          const isOpen = session?.isOpen ?? false;
+          const display = resolveVenueDisplay(session);
           const schedule = formatScheduleLine(session);
           return (
             <div
               key={code}
-              title={`${fullLabel}: ${isOpen ? "Open" : "Closed"} · ${schedule}`}
+              title={`${fullLabel}: ${display.fullStatus} · ${schedule}`}
               className="flex w-12 items-center justify-center gap-1.5 rounded-[8px] border border-line bg-surface-2 px-1.5 py-1 text-[11px] font-semibold text-ink-2"
             >
-              <StatusDot isOpen={isOpen} />
+              <StatusDot state={display.dotState} />
               <span>{code}</span>
             </div>
           );
@@ -128,10 +178,10 @@ export function MarketStatusBadge({
       <div
         role="status"
         aria-label={overview?.detailLabel ?? "US and SGX market status"}
-        className="inline-flex items-center gap-2 rounded-full border border-line bg-surface-2 px-2.5 py-1 text-[11px] leading-none"
+        className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-line bg-surface-2 px-2.5 py-1.5 text-[12px] leading-none"
       >
         {venues.map(({ code, session }, idx) => {
-          const isOpen = session?.isOpen ?? false;
+          const display = resolveVenueDisplay(session);
           return (
             <span key={code} className="inline-flex items-center gap-1.5">
               {idx > 0 && (
@@ -139,15 +189,9 @@ export function MarketStatusBadge({
                   ·
                 </span>
               )}
-              <StatusDot isOpen={isOpen} />
+              <StatusDot state={display.dotState} />
               <span className="font-semibold text-ink">{code}</span>
-              <span
-                className={
-                  isOpen ? "font-medium text-accent" : "font-medium text-ink-3"
-                }
-              >
-                {session ? (isOpen ? "Open" : "Closed") : "…"}
-              </span>
+              <span className={display.textClass}>{display.shortStatus}</span>
             </span>
           );
         })}
@@ -160,31 +204,25 @@ export function MarketStatusBadge({
       <div
         role="status"
         aria-label={overview?.detailLabel ?? "US and SGX market hours"}
-        className="grid w-full grid-cols-2 gap-2"
+        className="grid w-full grid-cols-2 gap-2.5"
       >
         {venues.map(({ code, fullLabel, session }) => {
-          const isOpen = session?.isOpen ?? false;
+          const display = resolveVenueDisplay(session);
           const schedule = formatScheduleLine(session);
           return (
             <div
               key={code}
               title={fullLabel}
-              className="rounded-[10px] border border-line bg-surface-2 px-2.5 py-1.5"
+              className="rounded-[10px] border border-line bg-surface-2 px-3 py-2"
             >
-              <div className="flex items-center justify-between gap-1.5 text-[12px] leading-4">
+              <div className="flex items-center justify-between gap-1.5 text-[12.5px] leading-4">
                 <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
-                  <StatusDot isOpen={isOpen} />
+                  <StatusDot state={display.dotState} />
                   <span>{code}</span>
                 </span>
-                <span
-                  className={
-                    isOpen ? "font-medium text-accent" : "font-medium text-ink-3"
-                  }
-                >
-                  {session ? (isOpen ? "Open" : "Closed") : "…"}
-                </span>
+                <span className={display.textClass}>{display.fullStatus}</span>
               </div>
-              <p className="font-mono mt-0.5 text-[11px] leading-4 text-ink-2">
+              <p className="font-mono mt-1 text-[11.5px] leading-4 text-ink-2">
                 {schedule}
               </p>
             </div>
@@ -202,24 +240,18 @@ export function MarketStatusBadge({
       className="divide-y divide-line rounded-[12px] border border-line bg-surface-2"
     >
       {venues.map(({ code, fullLabel, session }) => {
-        const isOpen = session?.isOpen ?? false;
+        const display = resolveVenueDisplay(session);
         const schedule = formatScheduleLine(session);
         return (
-          <div key={code} title={fullLabel} className="px-3 py-2">
-            <div className="flex items-center justify-between gap-2 text-[12px] leading-4">
+          <div key={code} title={fullLabel} className="px-3 py-2.5">
+            <div className="flex items-center justify-between gap-2 text-[12.5px] leading-4">
               <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
-                <StatusDot isOpen={isOpen} />
+                <StatusDot state={display.dotState} />
                 <span>{code} Market</span>
               </span>
-              <span
-                className={
-                  isOpen ? "font-medium text-accent" : "font-medium text-ink-3"
-                }
-              >
-                {session ? (isOpen ? "Open" : "Closed") : "…"}
-              </span>
+              <span className={display.textClass}>{display.fullStatus}</span>
             </div>
-            <p className="font-mono mt-0.5 text-[11px] leading-4 text-ink-2">
+            <p className="font-mono mt-1 text-[11.5px] leading-4 text-ink-2">
               {schedule}
             </p>
           </div>

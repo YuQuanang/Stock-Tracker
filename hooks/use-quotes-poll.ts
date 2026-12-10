@@ -212,9 +212,11 @@ export function useQuotesPoll(
     };
   }, [fetchBatch, skipInitialFetch]);
 
-  // 2. Adaptive short-polling loop (runs ONLY while at least one market is open)
+  // 2. Adaptive short-polling loop (runs while any regular or US extended session is open)
+  const shouldShortPoll =
+    market.anyMarketOpen || market.recommendedPollMs.visibleMs !== null;
   useEffect(() => {
-    if (!enabled || !symbolsKey || !market.anyMarketOpen) {
+    if (!enabled || !symbolsKey || !shouldShortPoll) {
       return;
     }
 
@@ -258,7 +260,7 @@ export function useQuotesPoll(
   }, [
     enabled,
     symbolsKey,
-    market.anyMarketOpen,
+    shouldShortPoll,
     market.recommendedPollMs.visibleMs,
     market.recommendedPollMs.hiddenMs,
     fetchBatch,
@@ -278,9 +280,8 @@ export function useQuotesPoll(
       setMarket(freshMarket);
 
       const ageMs = Date.now() - lastFetchedMsRef.current;
-      const thresholdMs = freshMarket.anyMarketOpen
-        ? (freshMarket.recommendedPollMs.visibleMs ?? 12_000)
-        : CLOSED_FOCUS_REFRESH_AGE_MS;
+      const thresholdMs =
+        freshMarket.recommendedPollMs.visibleMs ?? CLOSED_FOCUS_REFRESH_AGE_MS;
 
       if (ageMs >= thresholdMs) {
         void fetchBatch();

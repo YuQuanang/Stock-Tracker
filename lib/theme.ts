@@ -11,6 +11,9 @@ export type GainColorScheme = "green-up" | "red-up" | "color-blind-safe";
 
 export const THEME_STORAGE_KEY = "folio-theme";
 export const GAIN_SCHEME_STORAGE_KEY = "folio-gain-scheme";
+export const WIDGET_PORTFOLIO_STORAGE_KEY = "kestrel-widget-portfolio-id";
+export const WIDGET_PORTFOLIO_NAME_STORAGE_KEY = "kestrel-widget-portfolio-name";
+export const WIDGET_PORTFOLIO_CHANGE_EVENT = "kestrel:widget-portfolio-change";
 
 /**
  * Runs in <head> before first paint. Kept as a plain string with no

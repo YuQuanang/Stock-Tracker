@@ -49,6 +49,7 @@ export interface WidgetHoldingItem {
   sharesSort: number;
   totalAbsSort: number | null;
   dailyAbsSort: number | null;
+  extendedAbsSort: number | null;
   valueFormatted: string;
   costFormatted: string;
   sharesFormatted: string;
@@ -59,6 +60,11 @@ export interface WidgetHoldingItem {
   dailyPctFormatted: string;
   dailyAbsFormatted: string;
   dailyDirection: ChangeDirection;
+  extendedShortLabel: string | null;
+  extendedPriceFormatted: string | null;
+  extendedPctFormatted: string | null;
+  extendedAbsFormatted: string | null;
+  extendedDirection: ChangeDirection | null;
 }
 
 export interface WidgetSummaryBlock {
@@ -70,6 +76,12 @@ export interface WidgetSummaryBlock {
   totalChangeAbsFormatted: string;
   totalChangePctFormatted: string;
   totalChangeDirection: ChangeDirection;
+  extendedSessionLabel: string | null;
+  extendedShortLabel: string | null;
+  extendedChangeAbsFormatted: string | null;
+  extendedChangePctFormatted: string | null;
+  extendedChangeDirection: ChangeDirection | null;
+  extendedTotalValueFormatted: string | null;
   openCount: number;
   updatedAtIso: string;
   updatedTimeLabel: string;
@@ -226,6 +238,16 @@ function buildScopedSnapshot(params: {
       params.baseCurrency,
       params.fxUsdToSgd,
     );
+    const hasExtended =
+      row.extendedUnitPrice !== null && row.extendedChangeAmount !== null;
+    const extendedAbsSort = hasExtended
+      ? convertDisplayedAmountToBase(
+          row.extendedChangeAmount,
+          row.currency,
+          params.baseCurrency,
+          params.fxUsdToSgd,
+        )
+      : null;
 
     return {
       symbol: row.symbol,
@@ -235,6 +257,7 @@ function buildScopedSnapshot(params: {
       sharesSort,
       totalAbsSort,
       dailyAbsSort,
+      extendedAbsSort,
       valueFormatted:
         row.marketValue !== null ? formatMoney(row.marketValue, row.currency) : "—",
       costFormatted: formatMoney(row.costBasis, row.currency),
@@ -253,8 +276,32 @@ function buildScopedSnapshot(params: {
         signed: true,
       }),
       dailyDirection: resolveDirection(row.dayChangeAmount),
+      extendedShortLabel: hasExtended ? (row.extendedShortLabel ?? null) : null,
+      extendedPriceFormatted:
+        hasExtended && row.extendedUnitPrice !== null && row.extendedUnitPrice !== undefined
+          ? formatMoney(row.extendedUnitPrice, row.currency)
+          : null,
+      extendedPctFormatted:
+        hasExtended && row.extendedChangePercent !== null && row.extendedChangePercent !== undefined
+          ? formatPercent(row.extendedChangePercent, { signed: true })
+          : null,
+      extendedAbsFormatted:
+        hasExtended && row.extendedChangeAmount !== null && row.extendedChangeAmount !== undefined
+          ? formatMoney(row.extendedChangeAmount, row.currency, {
+              signed: true,
+            })
+          : null,
+      extendedDirection: hasExtended
+        ? resolveDirection(row.extendedChangeAmount)
+        : null,
     };
   });
+
+  const hasSummaryExtended =
+    summary.extendedSessionLabel !== null &&
+    summary.extendedSessionLabel !== undefined &&
+    summary.totalExtendedChangeInBase !== null &&
+    summary.totalExtendedChangeInBase !== undefined;
 
   const summaryBlock: WidgetSummaryBlock = {
     baseCurrency: summary.baseCurrency,
@@ -280,6 +327,34 @@ function buildScopedSnapshot(params: {
       signed: true,
     }),
     totalChangeDirection: resolveDirection(summary.totalUnrealizedPnlInBase),
+    extendedSessionLabel: hasSummaryExtended
+      ? (summary.extendedSessionLabel ?? null)
+      : null,
+    extendedShortLabel: hasSummaryExtended
+      ? summary.extendedSessionLabel === "After-hours"
+        ? "After"
+        : "Pre"
+      : null,
+    extendedChangeAbsFormatted:
+      hasSummaryExtended && summary.totalExtendedChangeInBase !== null
+        ? formatMoney(summary.totalExtendedChangeInBase, summary.baseCurrency, {
+            signed: true,
+          })
+        : null,
+    extendedChangePctFormatted:
+      hasSummaryExtended && summary.totalExtendedChangePercent !== null
+        ? formatPercent(summary.totalExtendedChangePercent, { signed: true })
+        : null,
+    extendedChangeDirection: hasSummaryExtended
+      ? resolveDirection(summary.totalExtendedChangeInBase)
+      : null,
+    extendedTotalValueFormatted:
+      hasSummaryExtended && summary.totalExtendedMarketValueInBase !== null
+        ? formatMoney(
+            summary.totalExtendedMarketValueInBase,
+            summary.baseCurrency,
+          )
+        : null,
     openCount: summary.openCount,
     updatedAtIso: params.nowIso,
     updatedTimeLabel: params.updatedTimeLabel,
@@ -293,6 +368,10 @@ function buildScopedSnapshot(params: {
     dayChangePctFormatted: summaryBlock.dayChangePctFormatted,
     totalChangeAbsFormatted: summaryBlock.totalChangeAbsFormatted,
     totalChangePctFormatted: summaryBlock.totalChangePctFormatted,
+    extendedSessionLabel: summaryBlock.extendedSessionLabel,
+    extendedChangeAbsFormatted: summaryBlock.extendedChangeAbsFormatted,
+    extendedChangePctFormatted: summaryBlock.extendedChangePctFormatted,
+    extendedTotalValueFormatted: summaryBlock.extendedTotalValueFormatted,
     holdings,
   });
   const contentHash = createHash("sha256")

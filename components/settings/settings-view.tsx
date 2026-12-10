@@ -15,6 +15,8 @@ import {
   Sun,
   Trash2,
 } from "lucide-react";
+import { Capacitor } from "@capacitor/core";
+import { KestrelWidget } from "@/components/app-shell/native-bridge";
 import { PortfolioRenameList } from "@/components/portfolios/portfolio-manage-sheet";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -31,6 +33,9 @@ import {
   type GainColorScheme,
   THEME_STORAGE_KEY,
   type ThemePreference,
+  WIDGET_PORTFOLIO_CHANGE_EVENT,
+  WIDGET_PORTFOLIO_NAME_STORAGE_KEY,
+  WIDGET_PORTFOLIO_STORAGE_KEY,
 } from "@/lib/theme";
 import type { UpdateSettingsPatch } from "@/lib/services/settings";
 import { invalidateClientCaches } from "@/lib/client/snapshot-cache";
@@ -277,6 +282,100 @@ export function SettingsView({
       ? savedSettings.defaultPortfolioId
       : "all";
 
+  const [widgetPortfolioId, setWidgetPortfolioId] = useState<string>(
+    resolvedDefaultPortfolioId,
+  );
+
+  // Hydrate persisted Home Screen Widget portfolio from localStorage / native Android WidgetStore
+  useEffect(() => {
+    let cancelled = false;
+    try {
+      const stored = window.localStorage.getItem(WIDGET_PORTFOLIO_STORAGE_KEY);
+      if (stored) {
+        queueMicrotask(() => {
+          if (!cancelled) {
+            setWidgetPortfolioId(stored);
+          }
+        });
+      }
+    } catch {
+      // Ignore storage access failures
+    }
+
+    if (typeof window !== "undefined" && Capacitor.isNativePlatform()) {
+      void KestrelWidget.getWidgetPortfolio()
+        .then((res) => {
+          const nativeId = res?.portfolioId?.trim();
+          if (!cancelled && nativeId) {
+            setWidgetPortfolioId(nativeId);
+            try {
+              window.localStorage.setItem(WIDGET_PORTFOLIO_STORAGE_KEY, nativeId);
+              if (res.portfolioName) {
+                window.localStorage.setItem(
+                  WIDGET_PORTFOLIO_NAME_STORAGE_KEY,
+                  res.portfolioName,
+                );
+              }
+            } catch {
+              // Ignore storage failures
+            }
+          }
+        })
+        .catch(() => undefined);
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const resolvedWidgetPortfolioId =
+    widgetPortfolioId === "all" ||
+    holdingsPortfolios.some((p) => p.id === widgetPortfolioId)
+      ? widgetPortfolioId
+      : resolvedDefaultPortfolioId;
+
+  function applyWidgetPortfolioChoice(
+    nextId: string,
+    overrideName?: string,
+    announce = true,
+  ) {
+    const resolvedName =
+      overrideName ??
+      (nextId === "all"
+        ? "All Portfolios"
+        : (holdingsPortfolios.find((p) => p.id === nextId)?.name ??
+          "All Portfolios"));
+
+    setWidgetPortfolioId(nextId);
+    try {
+      window.localStorage.setItem(WIDGET_PORTFOLIO_STORAGE_KEY, nextId);
+      window.localStorage.setItem(
+        WIDGET_PORTFOLIO_NAME_STORAGE_KEY,
+        resolvedName,
+      );
+    } catch {
+      // Ignore restricted storage mode
+    }
+
+    window.dispatchEvent(
+      new CustomEvent(WIDGET_PORTFOLIO_CHANGE_EVENT, {
+        detail: { portfolioId: nextId, portfolioName: resolvedName },
+      }),
+    );
+
+    if (announce) {
+      setSaveError(null);
+      setSaveStatus(`Home screen widget set to "${resolvedName}"`);
+      if (statusTimerRef.current) {
+        clearTimeout(statusTimerRef.current);
+      }
+      statusTimerRef.current = setTimeout(() => {
+        setSaveStatus(null);
+      }, 2400);
+    }
+  }
+
   const currentTheme = savedSettings.theme as ThemePreference;
   const currentGainScheme = savedSettings.gainColorScheme as GainColorScheme;
 
@@ -337,6 +436,40 @@ export function SettingsView({
                     { defaultPortfolioId: nextId },
                     "Default portfolio",
                   );
+                }
+              }}
+            >
+              <option value="all">
+                All Portfolios ({holdingsPortfolios.length})
+              </option>
+              {holdingsPortfolios.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </SettingsSelect>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6 sm:py-4.5">
+            <div className="min-w-0 max-w-md">
+              <label
+                htmlFor="settings-widget-portfolio"
+                className="font-medium text-ink"
+              >
+                Home Screen Widget Portfolio
+              </label>
+              <p className="text-[13.5px] text-ink-2">
+                Portfolio displayed on the Android Home Screen Widget. Tapping
+                the widget header opens that portfolio directly in Holdings.
+              </p>
+            </div>
+            <SettingsSelect
+              id="settings-widget-portfolio"
+              value={resolvedWidgetPortfolioId}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                if (nextId !== resolvedWidgetPortfolioId) {
+                  applyWidgetPortfolioChoice(nextId);
                 }
               }}
             >
@@ -554,6 +687,9 @@ export function SettingsView({
                 setPortfoliosList((prev) =>
                   prev.map((p) => (p.id === updated.id ? updated : p)),
                 );
+                if (resolvedWidgetPortfolioId === updated.id) {
+                  applyWidgetPortfolioChoice(updated.id, updated.name, false);
+                }
                 setSaveError(null);
                 setSaveStatus(`Renamed portfolio to "${updated.name}"`);
                 if (statusTimerRef.current) {
@@ -575,6 +711,9 @@ export function SettingsView({
                   };
                   latestSettingsRef.current = nextSettings;
                   setSavedSettings(nextSettings);
+                }
+                if (resolvedWidgetPortfolioId === deleted.id) {
+                  applyWidgetPortfolioChoice("all", "All Portfolios", false);
                 }
                 setSaveError(null);
                 setSaveStatus(`Deleted portfolio "${deleted.name}"`);

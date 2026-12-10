@@ -24,6 +24,7 @@ import {
 } from "@/lib/market-data/history";
 import { type ProviderChain } from "@/lib/market-data/provider-chain";
 import {
+  type ExtendedHoursQuote,
   fetchStockPrice,
   formatShortMarketDate,
   getCachedStockPrice,
@@ -63,6 +64,8 @@ export interface ResolvedInstrumentQuote {
   asOf: string | null;
   effectiveDate: string | null;
   source: string | null;
+  /** Optional US pre-market or after-hours quote during closed regular hours. */
+  extendedQuote?: ExtendedHoursQuote | null;
   /** Optional recent daily closes (`price_bar`) for sparklines. */
   sparklineCloses?: string[];
 }
@@ -509,6 +512,7 @@ export async function resolveQuotesForSymbols(
           asOf: quote.asOf,
           effectiveDate: quote.effectiveDate,
           source: quote.source,
+          extendedQuote: quote.extendedQuote ?? null,
           sparklineCloses: updatedSparkline,
         };
       } catch (error) {
