@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import {
   ArrowLeftRight,
   ChevronDown,
@@ -74,6 +74,7 @@ export function TransactionsView({
     useState<string>(defaultPortfolioId);
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("All");
   const [searchQuery, setSearchQuery] = useState("");
+  const deferredSearchQuery = useDeferredValue(searchQuery);
 
   const [isTxSheetOpen, setIsTxSheetOpen] = useState(false);
   const [editingTx, setEditingTx] = useState<EnrichedTransactionRow | null>(
@@ -92,7 +93,7 @@ export function TransactionsView({
   );
 
   const filteredTransactions = useMemo(() => {
-    const needle = searchQuery.trim().toLowerCase();
+    const needle = deferredSearchQuery.trim().toLowerCase();
     return transactions.filter((tx) => {
       if (
         selectedPortfolioId !== "all" &&
@@ -112,7 +113,7 @@ export function TransactionsView({
       }
       return true;
     });
-  }, [transactions, selectedPortfolioId, typeFilter, searchQuery]);
+  }, [transactions, selectedPortfolioId, typeFilter, deferredSearchQuery]);
 
   const filteredPositions = useMemo(() => {
     if (selectedPortfolioId === "all") {
@@ -452,7 +453,7 @@ export function TransactionsView({
                       : `${formatQuantity(row.quantity)} sh × ${formatMoney(row.price, row.currency)}`;
 
                 return (
-                  <div key={row.id} className="px-4 py-3.5">
+                  <div key={row.id} className="cv-card px-4 py-3.5">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">

@@ -12,7 +12,7 @@ export type ButtonSize = "md" | "sm" | "xs";
 export type ButtonShape = "rounded" | "pill";
 
 const BASE_CLASSES =
-  "inline-flex items-center justify-center whitespace-nowrap font-medium tracking-[-0.01em] transition-colors duration-150 active:scale-[0.985] disabled:pointer-events-none disabled:opacity-45";
+  "inline-flex items-center justify-center whitespace-nowrap font-medium tracking-[-0.01em] transition-[background-color,border-color,color,transform,opacity,filter] duration-100 ease-out active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45";
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
   md: "h-10 gap-2 px-4 text-[14px]",

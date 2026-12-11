@@ -20,7 +20,7 @@
         android:paddingRight="12dp"
         android:paddingBottom="8dp">
 
-        <!-- Row 1: Portfolio Label + Session Pill (opens Holdings) + Updated Timestamp + Larger Manual Refresh Button -->
+        <!-- Row 1: Portfolio Label + Session Pill (opens Holdings) + Time + Small Hide Button + Larger Refresh Button -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -78,12 +78,29 @@
                 android:id="@+id/widget_updated_label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="7dp"
+                android:layout_marginEnd="6dp"
                 android:fontFeatureSettings="tnum"
                 android:singleLine="true"
                 android:text="—"
                 android:textColor="@color/kestrel_ink_2"
                 android:textSize="11sp" />
+
+            <FrameLayout
+                android:id="@+id/widget_privacy_btn"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:layout_marginEnd="5dp"
+                android:background="@drawable/bg_widget_control"
+                android:contentDescription="Hide or show portfolio total">
+
+                <ImageView
+                    android:id="@+id/widget_privacy_icon"
+                    android:layout_width="15dp"
+                    android:layout_height="15dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="Toggle hide values"
+                    android:src="@drawable/ic_widget_eye" />
+            </FrameLayout>
 
             <FrameLayout
                 android:id="@+id/widget_refresh_btn"
@@ -102,26 +119,22 @@
             </FrameLayout>
         </LinearLayout>
 
-        <!-- Row 2: Two-Column Hero — Left: Larger Portfolio Value + Total Change (tap to mask); Right: Close + After-hours/Pre-market -->
+        <!-- Row 2: Two-Column Hero — Left: Larger Portfolio Value + Total Change; Right: Side-by-Side Last Close & After-hours -->
         <LinearLayout
             android:id="@+id/widget_summary_tap_area"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="5dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <!-- Left Column: Large Portfolio Value + Total Change (Tap to Mask/Unmask) -->
+            <!-- Left Column: Large Portfolio Value + Total Change -->
             <LinearLayout
-                android:id="@+id/widget_value_mask_area"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:background="@drawable/bg_header_sort_ripple"
                 android:orientation="vertical"
-                android:paddingTop="2dp"
-                android:paddingEnd="8dp"
-                android:paddingBottom="2dp">
+                android:paddingEnd="8dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -208,12 +221,12 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:minWidth="68dp"
+                    android:minWidth="70dp"
                     android:orientation="vertical"
-                    android:paddingLeft="8dp"
-                    android:paddingTop="5dp"
-                    android:paddingRight="8dp"
-                    android:paddingBottom="5dp">
+                    android:paddingLeft="9dp"
+                    android:paddingTop="5.5dp"
+                    android:paddingRight="9dp"
+                    android:paddingBottom="5.5dp">
 
                     <TextView
                         android:id="@+id/widget_day_label"
@@ -222,7 +235,7 @@
                         android:singleLine="true"
                         android:text="Today"
                         android:textColor="@color/kestrel_ink_2"
-                        android:textSize="10sp"
+                        android:textSize="10.5sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -235,7 +248,7 @@
                         android:singleLine="true"
                         android:text="—"
                         android:textColor="@color/kestrel_ink_2"
-                        android:textSize="12sp"
+                        android:textSize="12.5sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -248,7 +261,7 @@
                         android:singleLine="true"
                         android:text="—"
                         android:textColor="@color/kestrel_ink_2"
-                        android:textSize="10.5sp" />
+                        android:textSize="11sp" />
                 </LinearLayout>
 
                 <!-- Hairline Vertical Divider -->
@@ -267,12 +280,12 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:minWidth="68dp"
+                    android:minWidth="70dp"
                     android:orientation="vertical"
-                    android:paddingLeft="8dp"
-                    android:paddingTop="5dp"
-                    android:paddingRight="8dp"
-                    android:paddingBottom="5dp"
+                    android:paddingLeft="9dp"
+                    android:paddingTop="5.5dp"
+                    android:paddingRight="9dp"
+                    android:paddingBottom="5.5dp"
                     android:visibility="gone">
 
                     <TextView
@@ -282,7 +295,7 @@
                         android:singleLine="true"
                         android:text="After-hours"
                         android:textColor="@color/kestrel_extended_amber"
-                        android:textSize="10sp"
+                        android:textSize="10.5sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -295,7 +308,7 @@
                         android:singleLine="true"
                         android:text="—"
                         android:textColor="@color/kestrel_ink_2"
-                        android:textSize="12sp"
+                        android:textSize="12.5sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -308,7 +321,7 @@
                         android:singleLine="true"
                         android:text="—"
                         android:textColor="@color/kestrel_ink_2"
-                        android:textSize="10.5sp" />
+                        android:textSize="11sp" />
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>

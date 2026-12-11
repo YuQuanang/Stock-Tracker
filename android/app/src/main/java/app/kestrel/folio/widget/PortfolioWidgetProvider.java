@@ -275,6 +275,10 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
         views.setViewVisibility(R.id.widget_extended_session_pill, View.GONE);
         views.setViewVisibility(R.id.widget_session_divider, View.GONE);
         views.setViewVisibility(R.id.widget_extended_change_group, View.GONE);
+        views.setImageViewResource(
+            R.id.widget_privacy_icon,
+            isValueMasked ? R.drawable.ic_widget_eye_off : R.drawable.ic_widget_eye
+        );
 
         if (rawSnapshot != null && !rawSnapshot.isEmpty()) {
             try {
@@ -450,7 +454,7 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
                         String timeLabel = summary.optString("updatedTimeLabel", "");
                         views.setTextViewText(
                             R.id.widget_updated_label,
-                            timeLabel.isEmpty() ? "Synced" : "Updated " + timeLabel
+                            timeLabel.isEmpty() ? "Synced" : timeLabel
                         );
                         views.setTextColor(
                             R.id.widget_updated_label,
@@ -579,10 +583,11 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
         views.setOnClickPendingIntent(R.id.widget_portfolio_selector, openHoldingsPi);
+        views.setOnClickPendingIntent(R.id.widget_summary_tap_area, openHoldingsPi);
         views.setOnClickPendingIntent(R.id.widget_session_tap_area, openHoldingsPi);
         views.setOnClickPendingIntent(R.id.widget_empty_state, openHoldingsPi);
 
-        // 1b. Tap Total Portfolio Value / Total Change -> instant < 16ms Privacy Mask toggle
+        // 1b. Small Hide Button (`👁` / `👁‍🗨`) -> instant < 16ms Privacy Mask toggle
         Intent maskIntent = new Intent(context, PortfolioWidgetProvider.class);
         maskIntent.setAction(ACTION_TOGGLE_PRIVACY_MASK);
         maskIntent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId);
@@ -596,7 +601,7 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
             maskIntent,
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
-        views.setOnClickPendingIntent(R.id.widget_value_mask_area, maskPi);
+        views.setOnClickPendingIntent(R.id.widget_privacy_btn, maskPi);
 
         // 2. Manual Refresh Button (`↻`) — foreground broadcast for < 10ms dispatch
         Intent refreshIntent = new Intent(context, PortfolioWidgetProvider.class);

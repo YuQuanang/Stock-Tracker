@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowRightLeft,
@@ -336,6 +336,7 @@ export function WatchlistView({
   const activeWatchlistId = activeWatchlist?.id ?? "";
 
   const [searchQuery, setSearchQuery] = useState("");
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [sortMode, setSortMode] = useState<SortMode>("custom");
   const [optimisticOrderByList, setOptimisticOrderByList] = useState<
     Record<string, string[]>
@@ -672,7 +673,7 @@ export function WatchlistView({
   );
 
   const displayedItems = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = deferredSearchQuery.trim().toLowerCase();
     const filtered = q
       ? valuedActiveItems.filter(
           (i) =>
@@ -713,7 +714,7 @@ export function WatchlistView({
       }
     });
     return sorted;
-  }, [valuedActiveItems, searchQuery, sortMode]);
+  }, [valuedActiveItems, deferredSearchQuery, sortMode]);
 
   const { pricedDisplayedItems, unpricedDisplayedItems } = useMemo(
     () => ({
@@ -1318,7 +1319,7 @@ export function WatchlistView({
                       );
 
                       return (
-                        <div key={rowKey} className="px-4 py-3.5">
+                        <div key={rowKey} className="cv-card px-4 py-3.5">
                           <Link
                             href={detailHref}
                             className="flex items-center justify-between gap-3"

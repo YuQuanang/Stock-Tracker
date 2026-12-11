@@ -61,6 +61,68 @@ export interface UseQuotesPollResult {
 
 const CLOSED_FOCUS_REFRESH_AGE_MS = 5 * 60 * 1000; // 5 minutes
 
+function isQuoteEquivalent(
+  a: ResolvedInstrumentQuote | undefined,
+  b: ResolvedInstrumentQuote | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.price === b.price &&
+    a.previousClose === b.previousClose &&
+    a.dayChange === b.dayChange &&
+    a.dayChangePercent === b.dayChangePercent &&
+    a.status === b.status &&
+    a.freshnessLabel === b.freshnessLabel &&
+    a.priceNotFound === b.priceNotFound &&
+    (a.sparklineCloses?.length ?? 0) === (b.sparklineCloses?.length ?? 0) &&
+    a.extendedQuote?.session === b.extendedQuote?.session &&
+    a.extendedQuote?.price === b.extendedQuote?.price &&
+    a.extendedQuote?.change === b.extendedQuote?.change &&
+    a.extendedQuote?.changePercent === b.extendedQuote?.changePercent
+  );
+}
+
+function mergeQuotesIfChanged(
+  prev: Record<string, ResolvedInstrumentQuote>,
+  incoming: Record<string, ResolvedInstrumentQuote>,
+): Record<string, ResolvedInstrumentQuote> {
+  const keys = Object.keys(incoming);
+  if (keys.length === 0) {
+    return prev;
+  }
+  let changed = false;
+  for (const key of keys) {
+    if (!isQuoteEquivalent(prev[key], incoming[key])) {
+      changed = true;
+      break;
+    }
+  }
+  return changed ? { ...prev, ...incoming } : prev;
+}
+
+function isFxEquivalent(
+  a: ExchangeRateSnapshot | null,
+  b: ExchangeRateSnapshot | null,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.rate === b.rate && a.effectiveDate === b.effectiveDate;
+}
+
+function isMarketEquivalent(
+  a: CombinedMarketOverview,
+  b: CombinedMarketOverview,
+): boolean {
+  return (
+    a.anyMarketOpen === b.anyMarketOpen &&
+    a.anyExtendedOpen === b.anyExtendedOpen &&
+    a.badgeLabel === b.badgeLabel &&
+    a.recommendedPollMs.visibleMs === b.recommendedPollMs.visibleMs &&
+    a.recommendedPollMs.hiddenMs === b.recommendedPollMs.hiddenMs
+  );
+}
+
 export function useQuotesPoll(
   options: UseQuotesPollOptions,
 ): UseQuotesPollResult {
@@ -173,11 +235,14 @@ export function useQuotesPoll(
 
       hasLoadedOnceRef.current = true;
       lastFetchedMsRef.current = Date.now();
-      setQuotes((prev) => ({ ...prev, ...payload.quotes }));
+      setQuotes((prev) => mergeQuotesIfChanged(prev, payload.quotes));
       if (payload.fxUsdToSgd) {
-        setFxUsdToSgd(payload.fxUsdToSgd);
+        const nextFx = payload.fxUsdToSgd;
+        setFxUsdToSgd((prev) => (isFxEquivalent(prev, nextFx) ? prev : nextFx));
       }
-      setMarket(payload.market);
+      setMarket((prev) =>
+        isMarketEquivalent(prev, payload.market) ? prev : payload.market,
+      );
       setLastUpdatedAt(payload.fetchedAt);
       setError(null);
     } catch (err) {
@@ -353,13 +418,15 @@ export function useQuotesPoll(
     ) => {
       if (Object.keys(nextQuotes).length > 0) {
         hasLoadedOnceRef.current = true;
-        setQuotes((prev) => ({ ...prev, ...nextQuotes }));
+        setQuotes((prev) => mergeQuotesIfChanged(prev, nextQuotes));
       }
       if (nextFx) {
-        setFxUsdToSgd(nextFx);
+        setFxUsdToSgd((prev) => (isFxEquivalent(prev, nextFx) ? prev : nextFx));
       }
       if (nextMarket) {
-        setMarket(nextMarket);
+        setMarket((prev) =>
+          isMarketEquivalent(prev, nextMarket) ? prev : nextMarket,
+        );
       }
     },
     [],

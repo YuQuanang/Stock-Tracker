@@ -50,6 +50,11 @@ const nextConfig: NextConfig = {
   // Keep @libsql/client external so native/runtime bindings are not bundled.
   serverExternalPackages: ["@libsql/client"],
 
+  // Tree-shake icon and motion barrels aggressively for faster hydration on mobile & desktop.
+  experimental: {
+    optimizePackageImports: ["lucide-react", "framer-motion"],
+  },
+
   async headers() {
     return [
       {

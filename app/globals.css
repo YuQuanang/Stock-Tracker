@@ -120,7 +120,7 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-/* Faint speckled-grain canvas across app background only (invisible behind solid surfaces) */
+/* Faint speckled-grain canvas across app background only (cached once on GPU layer) */
 body::before {
   content: "";
   position: fixed;
@@ -131,6 +131,8 @@ body::before {
   background-image: var(--noise-tile);
   background-repeat: repeat;
   background-size: 160px 160px;
+  contain: strict;
+  transform: translateZ(0);
 }
 
 body > * {
@@ -155,7 +157,14 @@ body > * {
   .hero-band-grain {
     position: relative;
     overflow: hidden;
+    contain: paint;
     background: linear-gradient(135deg, #161F2E 0%, #161B22 58%, #131820 100%);
+  }
+
+  /* Defer layout/paint of off-screen mobile cards while preserving smooth scroll sizing. */
+  .cv-card {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 136px;
   }
 
   .hero-band-grain::before {

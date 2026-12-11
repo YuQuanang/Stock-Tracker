@@ -1,17 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  ColorType,
-  createChart,
-  CrosshairMode,
-  type IChartApi,
-  LineSeries,
-  LineStyle,
-} from "lightweight-charts";
+import type { IChartApi } from "lightweight-charts";
+import { loadLightweightCharts } from "@/lib/charts/load-lightweight-charts";
 import { GainBadge } from "@/components/ui/gain-badge";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
+  BENCH_RANGE_OPTIONS,
   type AnalyticsChartRange,
   filterPointsByAnalyticsRange,
   SERIES_PALETTE,
@@ -30,15 +25,7 @@ interface BenchmarkComparisonChartProps {
   hideRangeSelector?: boolean;
 }
 
-export const BENCH_RANGE_OPTIONS: readonly AnalyticsChartRange[] = [
-  "3M",
-  "6M",
-  "YTD",
-  "1Y",
-  "3Y",
-  "5Y",
-  "MAX",
-];
+export { BENCH_RANGE_OPTIONS };
 
 interface HoveredReadout {
   date: string;
@@ -149,147 +136,162 @@ export function BenchmarkComparisonChart({
       return;
     }
 
-    const chart: IChartApi = createChart(el, {
-      width: el.clientWidth,
-      height: 310,
-      layout: {
-        background: { type: ColorType.Solid, color: "transparent" },
-        textColor: palette.ink2,
-        fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-        fontSize: 11,
-        attributionLogo: false,
-      },
-      grid: {
-        vertLines: { visible: false },
-        horzLines: { color: palette.grid },
-      },
-      rightPriceScale: {
-        borderVisible: false,
-        scaleMargins: { top: 0.1, bottom: 0.08 },
-      },
-      timeScale: {
-        borderVisible: false,
-        rightOffset: 3,
-      },
-      crosshair: {
-        mode: CrosshairMode.Normal,
-        vertLine: {
-          color: palette.ink3,
-          width: 1,
-          style: LineStyle.Dashed,
-          labelBackgroundColor: palette.surface2,
-        },
-        horzLine: {
-          color: palette.ink3,
-          width: 1,
-          style: LineStyle.Dashed,
-          labelBackgroundColor: palette.surface2,
-        },
-      },
-      handleScroll: false,
-      handleScale: false,
-    });
+    let cancelled = false;
+    let chart: IChartApi | null = null;
+    let resizeObserver: ResizeObserver | null = null;
 
-    const valueLookupBySeriesKey = new Map<string, Map<string, number>>();
-
-    const pSeries = chart.addSeries(LineSeries, {
-      color: palette.accent,
-      lineWidth: 3,
-      priceLineVisible: false,
-      lastValueVisible: true,
-      priceFormat: { type: "price", precision: 2, minMove: 0.01 },
-    });
-    pSeries.setData(
-      simulationModel.baselineSeries.map((p) => ({
-        time: p.date,
-        value: Number(p.portfolioValue),
-      })),
-    );
-    valueLookupBySeriesKey.set(
-      "portfolio",
-      new Map(
-        simulationModel.baselineSeries.map((p) => [
-          p.date,
-          Number(p.portfolioValue),
-        ]),
-      ),
-    );
-
-    for (const fund of simulationModel.funds) {
-      const bSeries = chart.addSeries(LineSeries, {
-        color: fund.color,
-        lineWidth: 2,
-        priceLineVisible: false,
-        lastValueVisible: true,
-        priceFormat: { type: "price", precision: 2, minMove: 0.01 },
-      });
-      bSeries.setData(
-        fund.series.map((p) => ({
-          time: p.date,
-          value: Number(p.benchmarkValue),
-        })),
-      );
-      valueLookupBySeriesKey.set(
-        `bench:${fund.symbol}`,
-        new Map(fund.series.map((p) => [p.date, Number(p.benchmarkValue)])),
-      );
-    }
-
-    const cSeries = chart.addSeries(LineSeries, {
-      color: palette.ink3,
-      lineWidth: 1,
-      lineStyle: LineStyle.Dashed,
-      priceLineVisible: false,
-      lastValueVisible: false,
-      priceFormat: { type: "price", precision: 2, minMove: 0.01 },
-    });
-    cSeries.setData(
-      simulationModel.baselineSeries.map((p) => ({
-        time: p.date,
-        value: Number(p.netContributed),
-      })),
-    );
-    valueLookupBySeriesKey.set(
-      "netContributed",
-      new Map(
-        simulationModel.baselineSeries.map((p) => [
-          p.date,
-          Number(p.netContributed),
-        ]),
-      ),
-    );
-
-    chart.timeScale().fitContent();
-
-    chart.subscribeCrosshairMove((param) => {
-      const dateStr = formatCrosshairTime(param.time);
-      if (!dateStr) {
-        setHovered(null);
-        return;
-      }
-      const vals: Record<string, number> = {};
-      for (const [key, lookup] of valueLookupBySeriesKey.entries()) {
-        const matched = lookup.get(dateStr);
-        if (matched !== undefined && Number.isFinite(matched)) {
-          vals[key] = matched;
+    void loadLightweightCharts().then(
+      ({ ColorType, createChart, CrosshairMode, LineSeries, LineStyle }) => {
+        if (cancelled) {
+          return;
         }
-      }
-      if (Object.keys(vals).length > 0) {
-        setHovered({ date: dateStr, values: vals });
-      }
-    });
 
-    const resizeObserver = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (entry && entry.contentRect.width > 0) {
-        chart.applyOptions({ width: Math.floor(entry.contentRect.width) });
-      }
-    });
-    resizeObserver.observe(el);
+        const instance = createChart(el, {
+          width: el.clientWidth,
+          height: 310,
+          layout: {
+            background: { type: ColorType.Solid, color: "transparent" },
+            textColor: palette.ink2,
+            fontFamily:
+              'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+            fontSize: 11,
+            attributionLogo: false,
+          },
+          grid: {
+            vertLines: { visible: false },
+            horzLines: { color: palette.grid },
+          },
+          rightPriceScale: {
+            borderVisible: false,
+            scaleMargins: { top: 0.1, bottom: 0.08 },
+          },
+          timeScale: {
+            borderVisible: false,
+            rightOffset: 3,
+          },
+          crosshair: {
+            mode: CrosshairMode.Normal,
+            vertLine: {
+              color: palette.ink3,
+              width: 1,
+              style: LineStyle.Dashed,
+              labelBackgroundColor: palette.surface2,
+            },
+            horzLine: {
+              color: palette.ink3,
+              width: 1,
+              style: LineStyle.Dashed,
+              labelBackgroundColor: palette.surface2,
+            },
+          },
+          handleScroll: false,
+          handleScale: false,
+        });
+        chart = instance;
+
+        const valueLookupBySeriesKey = new Map<string, Map<string, number>>();
+
+        const pSeries = instance.addSeries(LineSeries, {
+          color: palette.accent,
+          lineWidth: 3,
+          priceLineVisible: false,
+          lastValueVisible: true,
+          priceFormat: { type: "price", precision: 2, minMove: 0.01 },
+        });
+        pSeries.setData(
+          simulationModel.baselineSeries.map((p) => ({
+            time: p.date,
+            value: Number(p.portfolioValue),
+          })),
+        );
+        valueLookupBySeriesKey.set(
+          "portfolio",
+          new Map(
+            simulationModel.baselineSeries.map((p) => [
+              p.date,
+              Number(p.portfolioValue),
+            ]),
+          ),
+        );
+
+        for (const fund of simulationModel.funds) {
+          const bSeries = instance.addSeries(LineSeries, {
+            color: fund.color,
+            lineWidth: 2,
+            priceLineVisible: false,
+            lastValueVisible: true,
+            priceFormat: { type: "price", precision: 2, minMove: 0.01 },
+          });
+          bSeries.setData(
+            fund.series.map((p) => ({
+              time: p.date,
+              value: Number(p.benchmarkValue),
+            })),
+          );
+          valueLookupBySeriesKey.set(
+            `bench:${fund.symbol}`,
+            new Map(fund.series.map((p) => [p.date, Number(p.benchmarkValue)])),
+          );
+        }
+
+        const cSeries = instance.addSeries(LineSeries, {
+          color: palette.ink3,
+          lineWidth: 1,
+          lineStyle: LineStyle.Dashed,
+          priceLineVisible: false,
+          lastValueVisible: false,
+          priceFormat: { type: "price", precision: 2, minMove: 0.01 },
+        });
+        cSeries.setData(
+          simulationModel.baselineSeries.map((p) => ({
+            time: p.date,
+            value: Number(p.netContributed),
+          })),
+        );
+        valueLookupBySeriesKey.set(
+          "netContributed",
+          new Map(
+            simulationModel.baselineSeries.map((p) => [
+              p.date,
+              Number(p.netContributed),
+            ]),
+          ),
+        );
+
+        instance.timeScale().fitContent();
+
+        instance.subscribeCrosshairMove((param) => {
+          const dateStr = formatCrosshairTime(param.time);
+          if (!dateStr) {
+            setHovered(null);
+            return;
+          }
+          const vals: Record<string, number> = {};
+          for (const [key, lookup] of valueLookupBySeriesKey.entries()) {
+            const matched = lookup.get(dateStr);
+            if (matched !== undefined && Number.isFinite(matched)) {
+              vals[key] = matched;
+            }
+          }
+          if (Object.keys(vals).length > 0) {
+            setHovered({ date: dateStr, values: vals });
+          }
+        });
+
+        resizeObserver = new ResizeObserver((entries) => {
+          const entry = entries[0];
+          if (entry && entry.contentRect.width > 0) {
+            instance.applyOptions({ width: Math.floor(entry.contentRect.width) });
+          }
+        });
+        resizeObserver.observe(el);
+      },
+    );
 
     return () => {
-      resizeObserver.disconnect();
-      chart.remove();
+      cancelled = true;
+      resizeObserver?.disconnect();
+      chart?.remove();
       setHovered(null);
     };
   }, [simulationModel, palette, themeTick]);

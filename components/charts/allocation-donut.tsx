@@ -133,7 +133,7 @@ export function AllocationDonut({
                       strokeDasharray={`${Math.max(0, seg.arcLength - 1.2)} ${circumference}`}
                       strokeDashoffset={seg.offset}
                       opacity={isDimmed ? 0.32 : 1}
-                      className="cursor-pointer transition-all duration-150"
+                      className="cursor-pointer transition-[opacity,transform] duration-150"
                       onMouseEnter={() => setActiveKey(seg.key)}
                       onMouseLeave={() => setActiveKey(null)}
                       onClick={() =>

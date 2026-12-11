@@ -1,22 +1,23 @@
 "use client";
 
-import { motion } from "framer-motion";
-import type { ComponentProps } from "react";
+import type { ButtonHTMLAttributes } from "react";
 import {
   getButtonClasses,
   type ButtonShape,
   type ButtonSize,
   type ButtonVariant,
 } from "@/components/ui/button-styles";
-import { springSnappy } from "@/lib/motion";
 
-interface ButtonProps extends Omit<ComponentProps<typeof motion.button>, "ref"> {
+interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   size?: ButtonSize;
   shape?: ButtonShape;
 }
 
-/** Pressed-state scale of about 0.98, as specified in the design language. */
+/**
+ * Tactile button using GPU-composited `active:scale-[0.98]` feedback so press
+ * animations stay 120Hz-smooth with zero per-button JS motion overhead.
+ */
 export function Button({
   variant = "primary",
   size = "md",
@@ -26,10 +27,8 @@ export function Button({
   ...rest
 }: ButtonProps) {
   return (
-    <motion.button
+    <button
       type={type}
-      whileTap={{ scale: 0.98 }}
-      transition={springSnappy}
       className={getButtonClasses(variant, className, size, shape)}
       {...rest}
     />

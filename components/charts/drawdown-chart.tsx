@@ -1,15 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import {
-  AreaSeries,
-  ColorType,
-  createChart,
-  CrosshairMode,
-  type IChartApi,
-  LineSeries,
-  LineStyle,
-} from "lightweight-charts";
+import type { IChartApi } from "lightweight-charts";
+import { loadLightweightCharts } from "@/lib/charts/load-lightweight-charts";
 import { formatPercent } from "@/lib/format";
 import { colorWithAlpha, useChartThemePalette } from "@/lib/charts/theme";
 
@@ -57,113 +50,135 @@ export function DrawdownChart({
       return;
     }
 
-    const chart: IChartApi = createChart(el, {
-      width: el.clientWidth,
-      height: 220,
-      layout: {
-        background: { type: ColorType.Solid, color: "transparent" },
-        textColor: palette.ink2,
-        fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-        fontSize: 11,
-        attributionLogo: false,
-      },
-      grid: {
-        vertLines: { visible: false },
-        horzLines: { color: palette.grid },
-      },
-      rightPriceScale: {
-        borderVisible: false,
-        scaleMargins: { top: 0.05, bottom: 0.08 },
-      },
-      timeScale: {
-        borderVisible: false,
-        rightOffset: 3,
-      },
-      crosshair: {
-        mode: CrosshairMode.Normal,
-        vertLine: {
-          color: palette.ink3,
-          width: 1,
-          style: LineStyle.Dashed,
-          labelBackgroundColor: palette.surface2,
-        },
-        horzLine: {
-          color: palette.ink3,
-          width: 1,
-          style: LineStyle.Dashed,
-          labelBackgroundColor: palette.surface2,
-        },
-      },
-      handleScroll: false,
-      handleScale: false,
-    });
+    let cancelled = false;
+    let chart: IChartApi | null = null;
+    let resizeObserver: ResizeObserver | null = null;
 
-    const pData = portfolioDrawdown.points.map((pt) => ({
-      time: pt.date,
-      value: Number(pt.drawdownPercent),
-    }));
-    const pLookup = new Map(pData.map((d) => [d.time, d.value]));
+    void loadLightweightCharts().then(
+      ({
+        AreaSeries,
+        ColorType,
+        createChart,
+        CrosshairMode,
+        LineSeries,
+        LineStyle,
+      }) => {
+        if (cancelled) {
+          return;
+        }
 
-    const areaSeries = chart.addSeries(AreaSeries, {
-      lineColor: palette.loss,
-      topColor: colorWithAlpha(palette.loss, 0.04),
-      bottomColor: colorWithAlpha(palette.loss, 0.28),
-      lineWidth: 2,
-      priceLineVisible: false,
-      lastValueVisible: true,
-    });
-    areaSeries.setData(pData);
+        const instance = createChart(el, {
+          width: el.clientWidth,
+          height: 220,
+          layout: {
+            background: { type: ColorType.Solid, color: "transparent" },
+            textColor: palette.ink2,
+            fontFamily:
+              'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+            fontSize: 11,
+            attributionLogo: false,
+          },
+          grid: {
+            vertLines: { visible: false },
+            horzLines: { color: palette.grid },
+          },
+          rightPriceScale: {
+            borderVisible: false,
+            scaleMargins: { top: 0.05, bottom: 0.08 },
+          },
+          timeScale: {
+            borderVisible: false,
+            rightOffset: 3,
+          },
+          crosshair: {
+            mode: CrosshairMode.Normal,
+            vertLine: {
+              color: palette.ink3,
+              width: 1,
+              style: LineStyle.Dashed,
+              labelBackgroundColor: palette.surface2,
+            },
+            horzLine: {
+              color: palette.ink3,
+              width: 1,
+              style: LineStyle.Dashed,
+              labelBackgroundColor: palette.surface2,
+            },
+          },
+          handleScroll: false,
+          handleScale: false,
+        });
+        chart = instance;
 
-    const bLookup = new Map<string, number>();
-    if (benchmarkOverlay && benchmarkOverlay.points.length >= 2) {
-      const minPortfolioDate = portfolioDrawdown.points[0]?.date;
-      const bData = benchmarkOverlay.points
-        .filter((pt) => !minPortfolioDate || pt.date >= minPortfolioDate)
-        .map((pt) => ({
+        const pData = portfolioDrawdown.points.map((pt) => ({
           time: pt.date,
           value: Number(pt.drawdownPercent),
         }));
-      for (const pt of bData) {
-        bLookup.set(pt.time, pt.value);
-      }
-      if (bData.length >= 2) {
-        const benchLine = chart.addSeries(LineSeries, {
-          color: palette.ink3,
-          lineWidth: 1,
-          lineStyle: LineStyle.Dashed,
+        const pLookup = new Map(pData.map((d) => [d.time, d.value]));
+
+        const areaSeries = instance.addSeries(AreaSeries, {
+          lineColor: palette.loss,
+          topColor: colorWithAlpha(palette.loss, 0.04),
+          bottomColor: colorWithAlpha(palette.loss, 0.28),
+          lineWidth: 2,
           priceLineVisible: false,
-          lastValueVisible: false,
+          lastValueVisible: true,
         });
-        benchLine.setData(bData);
-      }
-    }
+        areaSeries.setData(pData);
 
-    chart.timeScale().fitContent();
+        const bLookup = new Map<string, number>();
+        if (benchmarkOverlay && benchmarkOverlay.points.length >= 2) {
+          const minPortfolioDate = portfolioDrawdown.points[0]?.date;
+          const bData = benchmarkOverlay.points
+            .filter((pt) => !minPortfolioDate || pt.date >= minPortfolioDate)
+            .map((pt) => ({
+              time: pt.date,
+              value: Number(pt.drawdownPercent),
+            }));
+          for (const pt of bData) {
+            bLookup.set(pt.time, pt.value);
+          }
+          if (bData.length >= 2) {
+            const benchLine = instance.addSeries(LineSeries, {
+              color: palette.ink3,
+              lineWidth: 1,
+              lineStyle: LineStyle.Dashed,
+              priceLineVisible: false,
+              lastValueVisible: false,
+            });
+            benchLine.setData(bData);
+          }
+        }
 
-    chart.subscribeCrosshairMove((param) => {
-      if (!param.time) {
-        setHovered(null);
-        return;
-      }
-      const dateStr = String(param.time);
-      setHovered({
-        date: dateStr,
-        portfolio: pLookup.get(dateStr) ?? null,
-        benchmark: bLookup.get(dateStr) ?? null,
-      });
-    });
+        instance.timeScale().fitContent();
 
-    const resizeObserver = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (entry && entry.contentRect.width > 0) {
-        chart.applyOptions({ width: Math.floor(entry.contentRect.width) });
-      }
-    });
-    resizeObserver.observe(el);
+        instance.subscribeCrosshairMove((param) => {
+          if (!param.time) {
+            setHovered(null);
+            return;
+          }
+          const dateStr = String(param.time);
+          setHovered({
+            date: dateStr,
+            portfolio: pLookup.get(dateStr) ?? null,
+            benchmark: bLookup.get(dateStr) ?? null,
+          });
+        });
+
+        resizeObserver = new ResizeObserver((entries) => {
+          const entry = entries[0];
+          if (entry && entry.contentRect.width > 0) {
+            instance.applyOptions({ width: Math.floor(entry.contentRect.width) });
+          }
+        });
+        resizeObserver.observe(el);
+      },
+    );
 
     return () => {
-      resizeObserver.disconnect();
-      chart.remove();
+      cancelled = true;
+      resizeObserver?.disconnect();
+      chart?.remove();
       setHovered(null);
     };
   }, [portfolioDrawdown.points, benchmarkOverlay, palette, themeTick]);

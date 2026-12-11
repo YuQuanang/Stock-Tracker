@@ -1,15 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  ColorType,
-  createChart,
-  CrosshairMode,
-  type IChartApi,
-  type ISeriesApi,
-  LineSeries,
-  LineStyle,
-} from "lightweight-charts";
+import type { IChartApi, ISeriesApi } from "lightweight-charts";
+import { loadLightweightCharts } from "@/lib/charts/load-lightweight-charts";
 import { GainBadge } from "@/components/ui/gain-badge";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
@@ -117,93 +110,108 @@ export function PortfolioValueChart({
       ]),
     );
 
-    const chart: IChartApi = createChart(el, {
-      width: el.clientWidth,
-      height: 290,
-      layout: {
-        background: { type: ColorType.Solid, color: "transparent" },
-        textColor: palette.ink2,
-        fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-        fontSize: 11,
-        attributionLogo: false,
-      },
-      grid: {
-        vertLines: { visible: false },
-        horzLines: { color: palette.grid },
-      },
-      rightPriceScale: {
-        borderVisible: false,
-        scaleMargins: { top: 0.12, bottom: 0.08 },
-      },
-      timeScale: {
-        borderVisible: false,
-        rightOffset: 3,
-      },
-      crosshair: {
-        mode: CrosshairMode.Normal,
-        vertLine: {
-          color: palette.ink3,
-          width: 1,
-          style: LineStyle.Dashed,
-          labelBackgroundColor: palette.surface2,
-        },
-        horzLine: {
-          color: palette.ink3,
-          width: 1,
-          style: LineStyle.Dashed,
-          labelBackgroundColor: palette.surface2,
-        },
-      },
-      handleScroll: false,
-      handleScale: false,
-    });
+    let cancelled = false;
+    let chart: IChartApi | null = null;
+    let resizeObserver: ResizeObserver | null = null;
 
-    const lineSeries: ISeriesApi<"Line"> = chart.addSeries(LineSeries, {
-      color: palette.accent,
-      lineWidth: 2,
-      priceLineVisible: false,
-      lastValueVisible: true,
-      priceFormat: { type: "price", precision: 2, minMove: 0.01 },
-    });
-    lineSeries.setData(mvPoints);
+    void loadLightweightCharts().then(
+      ({ ColorType, createChart, CrosshairMode, LineSeries, LineStyle }) => {
+        if (cancelled) {
+          return;
+        }
 
-    if (showCostBasis) {
-      const costSeries: ISeriesApi<"Line"> = chart.addSeries(LineSeries, {
-        color: palette.ink3,
-        lineWidth: 1,
-        lineStyle: LineStyle.Dashed,
-        priceLineVisible: false,
-        lastValueVisible: false,
-        priceFormat: { type: "price", precision: 2, minMove: 0.01 },
-      });
-      costSeries.setData(cbPoints);
-    }
+        const instance = createChart(el, {
+          width: el.clientWidth,
+          height: 290,
+          layout: {
+            background: { type: ColorType.Solid, color: "transparent" },
+            textColor: palette.ink2,
+            fontFamily:
+              'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+            fontSize: 11,
+            attributionLogo: false,
+          },
+          grid: {
+            vertLines: { visible: false },
+            horzLines: { color: palette.grid },
+          },
+          rightPriceScale: {
+            borderVisible: false,
+            scaleMargins: { top: 0.12, bottom: 0.08 },
+          },
+          timeScale: {
+            borderVisible: false,
+            rightOffset: 3,
+          },
+          crosshair: {
+            mode: CrosshairMode.Normal,
+            vertLine: {
+              color: palette.ink3,
+              width: 1,
+              style: LineStyle.Dashed,
+              labelBackgroundColor: palette.surface2,
+            },
+            horzLine: {
+              color: palette.ink3,
+              width: 1,
+              style: LineStyle.Dashed,
+              labelBackgroundColor: palette.surface2,
+            },
+          },
+          handleScroll: false,
+          handleScale: false,
+        });
+        chart = instance;
 
-    chart.timeScale().fitContent();
+        const lineSeries: ISeriesApi<"Line"> = instance.addSeries(LineSeries, {
+          color: palette.accent,
+          lineWidth: 2,
+          priceLineVisible: false,
+          lastValueVisible: true,
+          priceFormat: { type: "price", precision: 2, minMove: 0.01 },
+        });
+        lineSeries.setData(mvPoints);
 
-    chart.subscribeCrosshairMove((param) => {
-      if (!param.time) {
-        setHoverPoint(null);
-        return;
-      }
-      const key = String(param.time);
-      const matched = pointByDate.get(key);
-      if (matched) {
-        setHoverPoint(matched);
-      }
-    });
+        if (showCostBasis) {
+          const costSeries: ISeriesApi<"Line"> = instance.addSeries(LineSeries, {
+            color: palette.ink3,
+            lineWidth: 1,
+            lineStyle: LineStyle.Dashed,
+            priceLineVisible: false,
+            lastValueVisible: false,
+            priceFormat: { type: "price", precision: 2, minMove: 0.01 },
+          });
+          costSeries.setData(cbPoints);
+        }
 
-    const resizeObserver = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (entry && entry.contentRect.width > 0) {
-        chart.applyOptions({ width: Math.floor(entry.contentRect.width) });
-      }
-    });
-    resizeObserver.observe(el);
+        instance.timeScale().fitContent();
+
+        instance.subscribeCrosshairMove((param) => {
+          if (!param.time) {
+            setHoverPoint(null);
+            return;
+          }
+          const key = String(param.time);
+          const matched = pointByDate.get(key);
+          if (matched) {
+            setHoverPoint(matched);
+          }
+        });
+
+        resizeObserver = new ResizeObserver((entries) => {
+          const entry = entries[0];
+          if (entry && entry.contentRect.width > 0) {
+            instance.applyOptions({ width: Math.floor(entry.contentRect.width) });
+          }
+        });
+        resizeObserver.observe(el);
+      },
+    );
 
     return () => {
-      resizeObserver.disconnect();
-      chart.remove();
+      cancelled = true;
+      resizeObserver?.disconnect();
+      chart?.remove();
       setHoverPoint(null);
     };
   }, [visiblePoints, showCostBasis, palette, themeTick]);

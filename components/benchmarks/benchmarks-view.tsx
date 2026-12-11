@@ -12,10 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { MetricTooltip } from "@/components/analytics/metric-tooltip";
-import {
-  BENCH_RANGE_OPTIONS,
-  BenchmarkComparisonChart,
-} from "@/components/charts/benchmark-comparison-chart";
+import { BenchmarkComparisonChart } from "@/components/charts/benchmark-comparison-chart";
 import { DrawdownChart } from "@/components/charts/drawdown-chart";
 import { MoneyInvestedChart } from "@/components/charts/money-invested-chart";
 import { Button } from "@/components/ui/button";
@@ -32,7 +29,11 @@ import {
   PRESET_BENCHMARKS,
   resolveBenchmarkLabel,
 } from "@/lib/benchmarks/summary";
-import { type AnalyticsChartRange, SERIES_PALETTE } from "@/lib/charts/theme";
+import {
+  type AnalyticsChartRange,
+  BENCH_RANGE_OPTIONS,
+  SERIES_PALETTE,
+} from "@/lib/charts/theme";
 import type { PeriodReturnKey } from "@/lib/finance";
 import { formatMoney, formatPercent } from "@/lib/format";
 import type { SymbolSearchMatch } from "@/lib/market-data/search";

@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
 import { formatMoney, formatPercent } from "@/lib/format";
 
@@ -19,7 +20,7 @@ interface GainBadgeProps {
  * Follows WCAG AA + Folio's design rule: never rely on colour alone — always
  * pair `--gain` / `--loss` with explicit `+` / `−` signs and directional arrows.
  */
-export function GainBadge({
+export const GainBadge = memo(function GainBadge({
   amount,
   currency = "USD",
   percent,
@@ -139,5 +140,5 @@ export function GainBadge({
       {!formattedAmount && formattedPercent && <span>{formattedPercent}</span>}
     </span>
   );
-}
+});
 

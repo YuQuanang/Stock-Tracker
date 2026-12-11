@@ -11,18 +11,15 @@
  *  - Crosshair scrubbing readout with instant snap-back
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  ColorType,
-  createChart,
-  CrosshairMode,
-  type IChartApi,
-  type IPriceLine,
-  type ISeriesApi,
-  LineSeries,
-  LineStyle,
-  type Time,
-  type UTCTimestamp,
+import type {
+  IChartApi,
+  IPriceLine,
+  ISeriesApi,
+  LineStyle as LightweightLineStyle,
+  Time,
+  UTCTimestamp,
 } from "lightweight-charts";
+import { loadLightweightCharts } from "@/lib/charts/load-lightweight-charts";
 import {
   type TradeMarkerKind,
   type TradeMarkerPalette,
@@ -118,6 +115,8 @@ export function InteractivePriceChart({
     trades: string[];
   } | null>(null);
   const [themeTick, setThemeTick] = useState(0);
+  const [chartReady, setChartReady] = useState(false);
+  const dashedLineStyleRef = useRef<LightweightLineStyle>(2 as LightweightLineStyle);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -308,92 +307,110 @@ export function InteractivePriceChart({
       return;
     }
 
-    const palette = readChartThemePalette();
-    const chart = createChart(container, {
-      width: container.clientWidth,
-      height: 320,
-      layout: {
-        background: { type: ColorType.Solid, color: "transparent" },
-        textColor: palette.ink2,
-        fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-        fontSize: 11,
-        attributionLogo: false,
-      },
-      grid: {
-        vertLines: { color: palette.grid, style: LineStyle.Solid },
-        horzLines: { color: palette.grid, style: LineStyle.Solid },
-      },
-      rightPriceScale: {
-        borderVisible: false,
-        scaleMargins: { top: 0.12, bottom: 0.1 },
-      },
-      timeScale: {
-        borderVisible: false,
-        fixLeftEdge: true,
-        fixRightEdge: true,
-        timeVisible: selectedRange === "1D" || selectedRange === "5D",
-      },
-      crosshair: {
-        mode: CrosshairMode.Magnet,
-        vertLine: {
-          color: palette.ink3,
-          width: 1,
-          style: LineStyle.Dashed,
-          labelVisible: false,
-        },
-        horzLine: {
-          color: palette.ink3,
-          width: 1,
-          style: LineStyle.Dashed,
-          labelBackgroundColor: palette.surface2,
-        },
-      },
-      handleScroll: {
-        mouseWheel: false,
-        pressedMouseMove: true,
-        horzTouchDrag: true,
-        vertTouchDrag: false,
-      },
-      handleScale: {
-        axisPressedMouseMove: false,
-        mouseWheel: false,
-        pinch: true,
-      },
-    });
+    let cancelled = false;
+    let resizeObserver: ResizeObserver | null = null;
+    let chart: IChartApi | null = null;
 
-    const series = chart.addSeries(LineSeries, {
-      color: palette.accent,
-      lineWidth: 2,
-      priceLineVisible: false,
-      lastValueVisible: true,
-      priceFormat: { type: "price", precision: 2, minMove: 0.01 },
-    });
-    const tradeMarkers = new TradeMarkersPrimitive(
-      buildMarkerPalette(palette),
-    );
-    series.attachPrimitive(tradeMarkers);
+    void loadLightweightCharts().then(
+      ({ ColorType, createChart, CrosshairMode, LineSeries, LineStyle }) => {
+        if (cancelled) {
+          return;
+        }
+        dashedLineStyleRef.current = LineStyle.Dashed;
 
-    chartRef.current = chart;
-    seriesRef.current = series;
-    tradeMarkersRef.current = tradeMarkers;
-
-    const resizeObserver = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (entry && chartRef.current) {
-        chartRef.current.applyOptions({
-          width: Math.max(240, Math.floor(entry.contentRect.width)),
+        const palette = readChartThemePalette();
+        const instance = createChart(container, {
+          width: container.clientWidth,
+          height: 320,
+          layout: {
+            background: { type: ColorType.Solid, color: "transparent" },
+            textColor: palette.ink2,
+            fontFamily:
+              'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+            fontSize: 11,
+            attributionLogo: false,
+          },
+          grid: {
+            vertLines: { color: palette.grid, style: LineStyle.Solid },
+            horzLines: { color: palette.grid, style: LineStyle.Solid },
+          },
+          rightPriceScale: {
+            borderVisible: false,
+            scaleMargins: { top: 0.12, bottom: 0.1 },
+          },
+          timeScale: {
+            borderVisible: false,
+            fixLeftEdge: true,
+            fixRightEdge: true,
+            timeVisible: selectedRange === "1D" || selectedRange === "5D",
+          },
+          crosshair: {
+            mode: CrosshairMode.Magnet,
+            vertLine: {
+              color: palette.ink3,
+              width: 1,
+              style: LineStyle.Dashed,
+              labelVisible: false,
+            },
+            horzLine: {
+              color: palette.ink3,
+              width: 1,
+              style: LineStyle.Dashed,
+              labelBackgroundColor: palette.surface2,
+            },
+          },
+          handleScroll: {
+            mouseWheel: false,
+            pressedMouseMove: true,
+            horzTouchDrag: true,
+            vertTouchDrag: false,
+          },
+          handleScale: {
+            axisPressedMouseMove: false,
+            mouseWheel: false,
+            pinch: true,
+          },
         });
-      }
-    });
-    resizeObserver.observe(container);
+        chart = instance;
+
+        const series = instance.addSeries(LineSeries, {
+          color: palette.accent,
+          lineWidth: 2,
+          priceLineVisible: false,
+          lastValueVisible: true,
+          priceFormat: { type: "price", precision: 2, minMove: 0.01 },
+        });
+        const tradeMarkers = new TradeMarkersPrimitive(
+          buildMarkerPalette(palette),
+        );
+        series.attachPrimitive(tradeMarkers);
+
+        chartRef.current = instance;
+        seriesRef.current = series;
+        tradeMarkersRef.current = tradeMarkers;
+
+        resizeObserver = new ResizeObserver((entries) => {
+          const entry = entries[0];
+          if (entry && chartRef.current) {
+            chartRef.current.applyOptions({
+              width: Math.max(240, Math.floor(entry.contentRect.width)),
+            });
+          }
+        });
+        resizeObserver.observe(container);
+        setChartReady(true);
+      },
+    );
 
     return () => {
-      resizeObserver.disconnect();
-      chart.remove();
+      cancelled = true;
+      resizeObserver?.disconnect();
+      chart?.remove();
       chartRef.current = null;
       seriesRef.current = null;
       tradeMarkersRef.current = null;
       avgCostLineRef.current = null;
+      setChartReady(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -440,7 +457,7 @@ export function InteractivePriceChart({
         price: avgCostNum,
         color: palette.ink2,
         lineWidth: 1,
-        lineStyle: LineStyle.Dashed,
+        lineStyle: dashedLineStyleRef.current,
         axisLabelVisible: true,
         title: "Avg cost",
       });
@@ -514,6 +531,7 @@ export function InteractivePriceChart({
     showTradeMarkers,
     tradeEvents,
     themeTick,
+    chartReady,
   ]);
 
   const hasBars = normalizedSeriesData.length > 0;

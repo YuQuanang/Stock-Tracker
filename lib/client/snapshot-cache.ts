@@ -40,8 +40,65 @@ export const STATIC_SW_CACHE_PREFIX = "kestrel-static-";
 
 const memoryStore = new Map<SnapshotCacheKey, CachedSnapshotEnvelope<unknown>>();
 const hydratedFromLocalStorage = new Set<SnapshotCacheKey>();
+const pendingPersistHandles = new Map<SnapshotCacheKey, number>();
 let idbPrimePromise: Promise<void> | null = null;
 let clientAppHydrated = false;
+
+function cancelPendingPersist(key: SnapshotCacheKey): void {
+  const handle = pendingPersistHandles.get(key);
+  if (handle === undefined) {
+    return;
+  }
+  pendingPersistHandles.delete(key);
+  if (isBrowser() && typeof window.cancelIdleCallback === "function") {
+    try {
+      window.cancelIdleCallback(handle);
+    } catch {
+      // Ignore cancel errors
+    }
+  }
+}
+
+function flushEnvelopeToStorage<T>(
+  key: SnapshotCacheKey,
+  envelope: CachedSnapshotEnvelope<T>,
+): void {
+  const latest = memoryStore.get(key);
+  if (latest && (latest.dirty || latest.savedAtMs > envelope.savedAtMs)) {
+    return;
+  }
+
+  try {
+    const serialized = JSON.stringify(envelope);
+    if (serialized.length <= MAX_LOCAL_STORAGE_CHARS) {
+      window.localStorage?.setItem(`${LS_PREFIX}${key}`, serialized);
+    } else {
+      window.localStorage?.removeItem(`${LS_PREFIX}${key}`);
+    }
+  } catch {
+    // Quota exceeded or disabled storage; IndexedDB below still persists.
+  }
+
+  void (async () => {
+    const db = await openSnapshotDb();
+    if (!db) {
+      return;
+    }
+    try {
+      await new Promise<void>((resolve) => {
+        const tx = db.transaction(IDB_STORE, "readwrite");
+        tx.objectStore(IDB_STORE).put(envelope);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+        tx.onabort = () => resolve();
+      });
+    } catch {
+      // Ignore IDB write failures in restricted environments.
+    } finally {
+      db.close();
+    }
+  })();
+}
 
 export function markClientAppHydrated(): void {
   clientAppHydrated = true;
@@ -234,36 +291,21 @@ export function saveCachedSnapshot<T>(
     return;
   }
 
-  try {
-    const serialized = JSON.stringify(envelope);
-    if (serialized.length <= MAX_LOCAL_STORAGE_CHARS) {
-      window.localStorage?.setItem(`${LS_PREFIX}${key}`, serialized);
-    } else {
-      window.localStorage?.removeItem(`${LS_PREFIX}${key}`);
-    }
-  } catch {
-    // Quota exceeded or disabled storage; IndexedDB below still persists.
+  cancelPendingPersist(key);
+
+  if (typeof window.requestIdleCallback === "function") {
+    const handle = window.requestIdleCallback(
+      () => {
+        pendingPersistHandles.delete(key);
+        flushEnvelopeToStorage(key, envelope);
+      },
+      { timeout: 500 },
+    );
+    pendingPersistHandles.set(key, handle);
+    return;
   }
 
-  void (async () => {
-    const db = await openSnapshotDb();
-    if (!db) {
-      return;
-    }
-    try {
-      await new Promise<void>((resolve) => {
-        const tx = db.transaction(IDB_STORE, "readwrite");
-        tx.objectStore(IDB_STORE).put(envelope);
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => resolve();
-        tx.onabort = () => resolve();
-      });
-    } catch {
-      // Ignore IDB write failures in restricted environments.
-    } finally {
-      db.close();
-    }
-  })();
+  flushEnvelopeToStorage(key, envelope);
 }
 
 function purgeServiceWorkerCaches(mode: "pages" | "all"): void {
@@ -319,6 +361,7 @@ export function invalidateClientCaches(options?: {
   const syncWidget = options?.syncWidget ?? true;
 
   for (const key of targetKeys) {
+    cancelPendingPersist(key);
     const existing = memoryStore.get(key);
     if (existing) {
       memoryStore.set(key, { ...existing, dirty: true });
@@ -377,6 +420,9 @@ export function invalidateClientCaches(options?: {
  * caches on Sign out, and clears Android widget credentials.
  */
 export async function clearAllClientCachesOnLogout(): Promise<void> {
+  for (const key of [...pendingPersistHandles.keys()]) {
+    cancelPendingPersist(key);
+  }
   memoryStore.clear();
   hydratedFromLocalStorage.clear();
   idbPrimePromise = null;

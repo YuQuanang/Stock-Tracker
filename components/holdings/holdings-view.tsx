@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import {
   ArrowDown,
   ArrowRightLeft,
@@ -260,6 +267,7 @@ export function HoldingsView({
     parsedServerSort?.direction ?? "desc",
   );
   const [searchQuery, setSearchQuery] = useState("");
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [editHoldingTarget, setEditHoldingTarget] =
     useState<EditHoldingTarget | null>(null);
 
@@ -535,7 +543,7 @@ export function HoldingsView({
   );
 
   const visibleRows = useMemo(() => {
-    const needle = searchQuery.trim().toLowerCase();
+    const needle = deferredSearchQuery.trim().toLowerCase();
     const filtered = allValuedRows.filter((row) => {
       if (activeTab === "open" && !row.isOpenPosition) {
         return false;
@@ -655,7 +663,7 @@ export function HoldingsView({
         "desc",
       );
     });
-  }, [allValuedRows, activeTab, searchQuery, sortField, sortDirection]);
+  }, [allValuedRows, activeTab, deferredSearchQuery, sortField, sortDirection]);
 
   function applySortPreference(field: SortField, direction: SortDirection) {
     setSortField(field);
@@ -1290,7 +1298,7 @@ export function HoldingsView({
             return (
               <div
                 key={row.key}
-                className="px-4 py-3.5 transition-colors hover:bg-surface-2"
+                className="cv-card px-4 py-3.5 transition-colors hover:bg-surface-2"
               >
                 <Link href={detailHref} className="block">
                   <div className="flex items-center justify-between gap-3">

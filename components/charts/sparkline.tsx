@@ -1,5 +1,7 @@
 "use client";
 
+import { memo, useMemo } from "react";
+
 interface SparklineProps {
   values: readonly (string | number)[];
   width?: number;
@@ -10,20 +12,59 @@ interface SparklineProps {
 
 /**
  * Crisp flat SVG sparkline for hero stats, holdings, and watchlist rows.
- * Never renders gradient fills under data.
+ * Memoized so unrelated list/search updates skip SVG coordinate recomputation.
  */
-export function Sparkline({
+export const Sparkline = memo(function Sparkline({
   values,
   width = 88,
   height = 30,
   tone = "gain-loss",
   className = "",
 }: SparklineProps) {
-  const nums = values
-    .map((v) => (typeof v === "number" ? v : Number(v)))
-    .filter((n) => Number.isFinite(n));
+  const computed = useMemo(() => {
+    const nums = values
+      .map((v) => (typeof v === "number" ? v : Number(v)))
+      .filter((n) => Number.isFinite(n));
 
-  if (nums.length < 2) {
+    if (nums.length < 2) {
+      return null;
+    }
+
+    const minVal = Math.min(...nums);
+    const maxVal = Math.max(...nums);
+    const span = maxVal - minVal;
+
+    const padX = 2;
+    const padY = 3;
+    const innerW = width - padX * 2;
+    const innerH = height - padY * 2;
+
+    const polylinePoints = nums
+      .map((val, idx) => {
+        const x = padX + (idx / (nums.length - 1)) * innerW;
+        const y =
+          span === 0
+            ? height / 2
+            : padY + innerH - ((val - minVal) / span) * innerH;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      })
+      .join(" ");
+
+    const first = nums[0];
+    const last = nums[nums.length - 1];
+    const strokeColor =
+      tone === "accent"
+        ? "var(--accent)"
+        : last > first
+          ? "var(--gain)"
+          : last < first
+            ? "var(--loss)"
+            : "var(--ink-2)";
+
+    return { polylinePoints, strokeColor };
+  }, [values, width, height, tone]);
+
+  if (!computed) {
     return (
       <svg
         width={width}
@@ -45,39 +86,6 @@ export function Sparkline({
     );
   }
 
-  const minVal = Math.min(...nums);
-  const maxVal = Math.max(...nums);
-  const span = maxVal - minVal;
-
-  const padX = 2;
-  const padY = 3;
-  const innerW = width - padX * 2;
-  const innerH = height - padY * 2;
-
-  const coords = nums.map((val, idx) => {
-    const x = padX + (idx / (nums.length - 1)) * innerW;
-    const y =
-      span === 0
-        ? height / 2
-        : padY + innerH - ((val - minVal) / span) * innerH;
-    return { x, y };
-  });
-
-  const first = nums[0];
-  const last = nums[nums.length - 1];
-  const strokeColor =
-    tone === "accent"
-      ? "var(--accent)"
-      : last > first
-        ? "var(--gain)"
-        : last < first
-          ? "var(--loss)"
-          : "var(--ink-2)";
-
-  const polylinePoints = coords
-    .map((pt) => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`)
-    .join(" ");
-
   return (
     <svg
       width={width}
@@ -88,12 +96,12 @@ export function Sparkline({
     >
       <polyline
         fill="none"
-        stroke={strokeColor}
+        stroke={computed.strokeColor}
         strokeWidth={1.75}
         strokeLinecap="round"
         strokeLinejoin="round"
-        points={polylinePoints}
+        points={computed.polylinePoints}
       />
     </svg>
   );
-}
+});

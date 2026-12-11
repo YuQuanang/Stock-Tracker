@@ -1,14 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  AreaSeries,
-  ColorType,
-  createChart,
-  CrosshairMode,
-  type IChartApi,
-  LineStyle,
-} from "lightweight-charts";
+import type { IChartApi } from "lightweight-charts";
+import { loadLightweightCharts } from "@/lib/charts/load-lightweight-charts";
 import {
   TradeMarkersPrimitive,
   type TradeMarkerPalette,
@@ -101,133 +95,148 @@ export function MoneyInvestedChart({
       return;
     }
 
-    const chart: IChartApi = createChart(el, {
-      width: el.clientWidth,
-      height: 175,
-      layout: {
-        background: { type: ColorType.Solid, color: "transparent" },
-        textColor: palette.ink2,
-        fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-        fontSize: 11,
-        attributionLogo: false,
+    let cancelled = false;
+    let chart: IChartApi | null = null;
+    let resizeObserver: ResizeObserver | null = null;
+
+    void loadLightweightCharts().then(
+      ({ AreaSeries, ColorType, createChart, CrosshairMode, LineStyle }) => {
+        if (cancelled) {
+          return;
+        }
+
+        const instance = createChart(el, {
+          width: el.clientWidth,
+          height: 175,
+          layout: {
+            background: { type: ColorType.Solid, color: "transparent" },
+            textColor: palette.ink2,
+            fontFamily:
+              'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+            fontSize: 11,
+            attributionLogo: false,
+          },
+          grid: {
+            vertLines: { visible: false },
+            horzLines: { color: palette.grid },
+          },
+          rightPriceScale: {
+            borderVisible: false,
+            scaleMargins: { top: 0.14, bottom: 0.1 },
+          },
+          timeScale: {
+            borderVisible: false,
+            rightOffset: 3,
+          },
+          crosshair: {
+            mode: CrosshairMode.Normal,
+            vertLine: {
+              color: palette.ink3,
+              width: 1,
+              style: LineStyle.Dashed,
+              labelBackgroundColor: palette.surface2,
+            },
+            horzLine: {
+              color: palette.ink3,
+              width: 1,
+              style: LineStyle.Dashed,
+              labelBackgroundColor: palette.surface2,
+            },
+          },
+          handleScroll: false,
+          handleScale: false,
+        });
+        chart = instance;
+
+        const areaSeries = instance.addSeries(AreaSeries, {
+          lineColor: palette.ink2,
+          lineWidth: 2,
+          topColor: "rgba(154, 164, 178, 0.22)",
+          bottomColor: "rgba(154, 164, 178, 0.02)",
+          priceLineVisible: false,
+          lastValueVisible: true,
+          priceFormat: { type: "price", precision: 2, minMove: 0.01 },
+        });
+
+        const seriesData = visiblePoints.map((p) => ({
+          time: p.date,
+          value: Number(p.netCashInvested),
+        }));
+        areaSeries.setData(seriesData);
+
+        const valueByDate = new Map<string, number>();
+        for (const p of seriesData) {
+          valueByDate.set(p.time, p.value);
+        }
+
+        const markers: TradeMarkerPoint[] = [];
+        const descriptionsByDate = new Map<string, string[]>();
+        for (const ev of tradeEvents) {
+          const yVal = valueByDate.get(ev.date);
+          if (yVal === undefined || !Number.isFinite(yVal)) {
+            continue;
+          }
+          markers.push({
+            time: ev.date,
+            price: yVal,
+            kind: ev.kind,
+          });
+          const verb = ev.kind === "buy" ? "Buy" : "Sell";
+          const label = `${verb} ${formatSymbolForDisplay(ev.symbol)} (${formatMoney(ev.amountInBase, currency)})`;
+          const list = descriptionsByDate.get(ev.date) ?? [];
+          list.push(label);
+          descriptionsByDate.set(ev.date, list);
+        }
+
+        const markerPalette = buildCashFlowMarkerPalette(palette);
+        const tradeMarkers = new TradeMarkersPrimitive(markerPalette);
+        areaSeries.attachPrimitive(tradeMarkers);
+        tradeMarkers.setData(markers, markerPalette);
+
+        instance.timeScale().fitContent();
+
+        instance.subscribeCrosshairMove((param) => {
+          if (!param.time) {
+            tradeMarkers.setActiveTime(null);
+            setHovered(null);
+            return;
+          }
+          const key = String(param.time);
+          const val = valueByDate.get(key);
+          if (val === undefined) {
+            tradeMarkers.setActiveTime(null);
+            setHovered(null);
+            return;
+          }
+          tradeMarkers.setActiveTime(key);
+          const notes = descriptionsByDate.get(key);
+          const summaryText =
+            notes && notes.length > 0
+              ? notes.length <= 2
+                ? notes.join(" · ")
+                : `${notes.slice(0, 2).join(" · ")} +${notes.length - 2} more`
+              : null;
+          setHovered({
+            date: key,
+            netCashInvested: val,
+            summaryText,
+          });
+        });
+
+        resizeObserver = new ResizeObserver((entries) => {
+          const entry = entries[0];
+          if (entry && entry.contentRect.width > 0) {
+            instance.applyOptions({ width: Math.floor(entry.contentRect.width) });
+          }
+        });
+        resizeObserver.observe(el);
       },
-      grid: {
-        vertLines: { visible: false },
-        horzLines: { color: palette.grid },
-      },
-      rightPriceScale: {
-        borderVisible: false,
-        scaleMargins: { top: 0.14, bottom: 0.1 },
-      },
-      timeScale: {
-        borderVisible: false,
-        rightOffset: 3,
-      },
-      crosshair: {
-        mode: CrosshairMode.Normal,
-        vertLine: {
-          color: palette.ink3,
-          width: 1,
-          style: LineStyle.Dashed,
-          labelBackgroundColor: palette.surface2,
-        },
-        horzLine: {
-          color: palette.ink3,
-          width: 1,
-          style: LineStyle.Dashed,
-          labelBackgroundColor: palette.surface2,
-        },
-      },
-      handleScroll: false,
-      handleScale: false,
-    });
-
-    const areaSeries = chart.addSeries(AreaSeries, {
-      lineColor: palette.ink2,
-      lineWidth: 2,
-      topColor: "rgba(154, 164, 178, 0.22)",
-      bottomColor: "rgba(154, 164, 178, 0.02)",
-      priceLineVisible: false,
-      lastValueVisible: true,
-      priceFormat: { type: "price", precision: 2, minMove: 0.01 },
-    });
-
-    const seriesData = visiblePoints.map((p) => ({
-      time: p.date,
-      value: Number(p.netCashInvested),
-    }));
-    areaSeries.setData(seriesData);
-
-    const valueByDate = new Map<string, number>();
-    for (const p of seriesData) {
-      valueByDate.set(p.time, p.value);
-    }
-
-    const markers: TradeMarkerPoint[] = [];
-    const descriptionsByDate = new Map<string, string[]>();
-    for (const ev of tradeEvents) {
-      const yVal = valueByDate.get(ev.date);
-      if (yVal === undefined || !Number.isFinite(yVal)) {
-        continue;
-      }
-      markers.push({
-        time: ev.date,
-        price: yVal,
-        kind: ev.kind,
-      });
-      const verb = ev.kind === "buy" ? "Buy" : "Sell";
-      const label = `${verb} ${formatSymbolForDisplay(ev.symbol)} (${formatMoney(ev.amountInBase, currency)})`;
-      const list = descriptionsByDate.get(ev.date) ?? [];
-      list.push(label);
-      descriptionsByDate.set(ev.date, list);
-    }
-
-    const markerPalette = buildCashFlowMarkerPalette(palette);
-    const tradeMarkers = new TradeMarkersPrimitive(markerPalette);
-    areaSeries.attachPrimitive(tradeMarkers);
-    tradeMarkers.setData(markers, markerPalette);
-
-    chart.timeScale().fitContent();
-
-    chart.subscribeCrosshairMove((param) => {
-      if (!param.time) {
-        tradeMarkers.setActiveTime(null);
-        setHovered(null);
-        return;
-      }
-      const key = String(param.time);
-      const val = valueByDate.get(key);
-      if (val === undefined) {
-        tradeMarkers.setActiveTime(null);
-        setHovered(null);
-        return;
-      }
-      tradeMarkers.setActiveTime(key);
-      const notes = descriptionsByDate.get(key);
-      const summaryText =
-        notes && notes.length > 0
-          ? notes.length <= 2
-            ? notes.join(" · ")
-            : `${notes.slice(0, 2).join(" · ")} +${notes.length - 2} more`
-          : null;
-      setHovered({
-        date: key,
-        netCashInvested: val,
-        summaryText,
-      });
-    });
-
-    const resizeObserver = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (entry && entry.contentRect.width > 0) {
-        chart.applyOptions({ width: Math.floor(entry.contentRect.width) });
-      }
-    });
-    resizeObserver.observe(el);
+    );
 
     return () => {
-      resizeObserver.disconnect();
-      chart.remove();
+      cancelled = true;
+      resizeObserver?.disconnect();
+      chart?.remove();
       setHovered(null);
     };
   }, [visiblePoints, tradeEvents, currency, palette, themeTick]);

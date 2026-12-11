@@ -34,6 +34,16 @@ const DARK_FALLBACK_PALETTE: ChartThemePalette = {
  * Distinct high-contrast palette for multi-slice allocation donuts and multi-line
  * benchmark overlays (`#5B8DEF` accent reserved for Portfolio / primary line).
  */
+export const BENCH_RANGE_OPTIONS: readonly AnalyticsChartRange[] = [
+  "3M",
+  "6M",
+  "YTD",
+  "1Y",
+  "3Y",
+  "5Y",
+  "MAX",
+];
+
 export const SERIES_PALETTE = [
   "#5B8DEF", // Primary accent blue (Portfolio)
   "#A78BFA", // Violet
