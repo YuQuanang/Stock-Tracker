@@ -393,6 +393,19 @@ public final class WidgetStore {
             .apply();
     }
 
+    public static boolean isValueMasked(Context context, int appWidgetId) {
+        return prefs(context).getBoolean("widget_" + appWidgetId + "_masked", false);
+    }
+
+    public static boolean toggleValueMasked(Context context, int appWidgetId) {
+        boolean next = !isValueMasked(context, appWidgetId);
+        prefs(context)
+            .edit()
+            .putBoolean("widget_" + appWidgetId + "_masked", next)
+            .apply();
+        return next;
+    }
+
     public static String getSnapshotJson(Context context, int appWidgetId) {
         return prefs(context).getString("widget_" + appWidgetId + "_snapshot", null);
     }
@@ -507,6 +520,7 @@ public final class WidgetStore {
             .remove("widget_" + appWidgetId + "_mode")
             .remove("widget_" + appWidgetId + "_sort")
             .remove("widget_" + appWidgetId + "_syncing")
+            .remove("widget_" + appWidgetId + "_masked")
             .remove("widget_" + appWidgetId + "_snapshot")
             .remove("widget_" + appWidgetId + "_hash")
             .apply();

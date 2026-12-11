@@ -412,10 +412,11 @@ export async function getWatchlistPageSnapshot(options?: {
   db?: Database;
   fetchImpl?: typeof fetch;
   cacheOnly?: boolean;
+  now?: Date;
 }): Promise<WatchlistPageSnapshot> {
   const database = options?.db ?? (await getDb());
   const cacheOnly = options?.cacheOnly ?? false;
-  const now = new Date();
+  const now = options?.now ?? new Date();
   const initialMarket = getCombinedMarketOverview(now);
 
   const [portfolios, appSettings, ledgerSummary, joinedRows, latestFxRow] =

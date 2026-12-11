@@ -34,6 +34,8 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
         "app.kestrel.folio.widget.ACTION_SORT_VALUE";
     public static final String ACTION_SORT_SHARES =
         "app.kestrel.folio.widget.ACTION_SORT_SHARES";
+    public static final String ACTION_TOGGLE_PRIVACY_MASK =
+        "app.kestrel.folio.widget.ACTION_TOGGLE_PRIVACY_MASK";
 
     private static final ExecutorService REFRESH_EXECUTOR =
         Executors.newSingleThreadExecutor();
@@ -135,6 +137,14 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
             return;
         }
 
+        if (ACTION_TOGGLE_PRIVACY_MASK.equals(action)
+            && appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            WidgetStore.toggleValueMasked(context, appWidgetId);
+            AppWidgetManager mgr = AppWidgetManager.getInstance(context);
+            renderWidget(context, mgr, appWidgetId);
+            return;
+        }
+
         if (ACTION_MANUAL_REFRESH.equals(action)
             && appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
             WidgetStore.setSyncing(context, appWidgetId, true);
@@ -227,6 +237,7 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
         String changeMode = WidgetStore.getChangeMode(context, appWidgetId);
         String sortMode = WidgetStore.getSortMode(context, appWidgetId);
         boolean isSyncing = WidgetStore.isSyncing(context, appWidgetId);
+        boolean isValueMasked = WidgetStore.isValueMasked(context, appWidgetId);
         String gainScheme = WidgetStore.getGainScheme(context);
         String rawSnapshot = WidgetStore.getSnapshotJson(context, appWidgetId);
 
@@ -260,8 +271,10 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
         String extendedShortLabel = "Pre";
         JSONArray parsedHoldings = null;
 
-        views.setTextViewText(R.id.widget_day_label, "Day");
-        views.setViewVisibility(R.id.widget_extended_row, View.GONE);
+        views.setTextViewText(R.id.widget_day_label, "Today");
+        views.setViewVisibility(R.id.widget_extended_session_pill, View.GONE);
+        views.setViewVisibility(R.id.widget_session_divider, View.GONE);
+        views.setViewVisibility(R.id.widget_extended_change_group, View.GONE);
 
         if (rawSnapshot != null && !rawSnapshot.isEmpty()) {
             try {
@@ -278,9 +291,10 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
 
                 JSONObject summary = root.optJSONObject("summary");
                 if (summary != null) {
+                    String regularTotalValue = summary.optString("totalValueFormatted", "—");
                     views.setTextViewText(
                         R.id.widget_total_value,
-                        summary.optString("totalValueFormatted", "—")
+                        regularTotalValue
                     );
                     views.setTextViewText(
                         R.id.widget_base_currency,
@@ -288,22 +302,19 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
                     );
 
                     String dayAbs = summary.optString("dayChangeAbsFormatted", "—");
-                    String dayPct = summary.optString("dayChangePctFormatted", "");
+                    String dayPct = summary.optString("dayChangePctFormatted", "—");
                     String dayDir = summary.optString("dayChangeDirection", "flat");
                     WidgetStore.GainStyle dayStyle = WidgetStore.resolveGainStyle(
                         gainScheme,
                         dayDir
                     );
-                    String dayText = dayPct.isEmpty() || "—".equals(dayPct)
-                        ? dayStyle.arrowPrefix + dayAbs
-                        : dayStyle.arrowPrefix + dayAbs + " (" + dayPct + ")";
-                    views.setTextViewText(R.id.widget_day_badge, dayText);
-                    views.setTextColor(R.id.widget_day_badge, dayStyle.textColor);
-                    views.setInt(
-                        R.id.widget_day_badge,
-                        "setBackgroundResource",
-                        dayStyle.badgeDrawableRes
+                    views.setTextViewText(
+                        R.id.widget_day_pct,
+                        dayStyle.arrowPrefix + (dayPct.isEmpty() ? "—" : dayPct)
                     );
+                    views.setTextColor(R.id.widget_day_pct, dayStyle.textColor);
+                    views.setTextViewText(R.id.widget_day_abs, dayAbs);
+                    views.setTextColor(R.id.widget_day_abs, dayStyle.textColor);
 
                     String totalAbs = summary.optString("totalChangeAbsFormatted", "—");
                     String totalPct = summary.optString("totalChangePctFormatted", "");
@@ -341,39 +352,91 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
                         }
 
                         String extPct = summary.isNull("extendedChangePctFormatted")
-                            ? ""
-                            : summary.optString("extendedChangePctFormatted", "");
+                            ? "—"
+                            : summary.optString("extendedChangePctFormatted", "—");
                         String extDir = summary.isNull("extendedChangeDirection")
                             ? "flat"
                             : summary.optString("extendedChangeDirection", "flat");
-                        String extEst = summary.isNull("extendedTotalValueFormatted")
+                        String extTotalValue = summary.isNull("extendedTotalValueFormatted")
                             ? ""
                             : summary.optString("extendedTotalValueFormatted", "");
+                        String extTotalChangeAbs = summary.isNull("extendedTotalChangeAbsFormatted")
+                            ? ""
+                            : summary.optString("extendedTotalChangeAbsFormatted", "");
+                        String extTotalChangePct = summary.isNull("extendedTotalChangePctFormatted")
+                            ? ""
+                            : summary.optString("extendedTotalChangePctFormatted", "");
+                        String extTotalChangeDir = summary.isNull("extendedTotalChangeDirection")
+                            ? ""
+                            : summary.optString("extendedTotalChangeDirection", "");
+
+                        if (!extTotalValue.isEmpty() && !"—".equals(extTotalValue)) {
+                            views.setTextViewText(
+                                R.id.widget_total_value,
+                                extTotalValue
+                            );
+                        }
+
+                        if (!extTotalChangeAbs.isEmpty() && !"—".equals(extTotalChangeAbs)) {
+                            WidgetStore.GainStyle extTotalStyle =
+                                WidgetStore.resolveGainStyle(
+                                    gainScheme,
+                                    extTotalChangeDir.isEmpty() ? totalDir : extTotalChangeDir
+                                );
+                            String extTotalText =
+                                extTotalChangePct.isEmpty() || "—".equals(extTotalChangePct)
+                                    ? extTotalStyle.arrowPrefix + extTotalChangeAbs
+                                    : extTotalStyle.arrowPrefix
+                                        + extTotalChangeAbs
+                                        + " ("
+                                        + extTotalChangePct
+                                        + ")";
+                            views.setTextViewText(R.id.widget_total_badge, extTotalText);
+                            views.setTextColor(R.id.widget_total_badge, extTotalStyle.textColor);
+                            views.setInt(
+                                R.id.widget_total_badge,
+                                "setBackgroundResource",
+                                extTotalStyle.badgeDrawableRes
+                            );
+                        }
 
                         WidgetStore.GainStyle extStyle = WidgetStore.resolveGainStyle(
                             gainScheme,
                             extDir
                         );
-                        String extBadgeText = extPct.isEmpty() || "—".equals(extPct)
-                            ? extStyle.arrowPrefix + extAbs
-                            : extStyle.arrowPrefix + extAbs + " (" + extPct + ")";
 
-                        views.setTextViewText(R.id.widget_day_label, "Close");
-                        views.setViewVisibility(R.id.widget_extended_row, View.VISIBLE);
+                        views.setTextViewText(R.id.widget_day_label, "Last Close");
+                        views.setViewVisibility(R.id.widget_extended_session_pill, View.VISIBLE);
                         views.setTextViewText(
                             R.id.widget_extended_session_pill,
                             extSessionLabel
                         );
+                        views.setViewVisibility(R.id.widget_session_divider, View.VISIBLE);
+                        views.setViewVisibility(R.id.widget_extended_change_group, View.VISIBLE);
                         views.setTextViewText(
-                            R.id.widget_extended_est_value,
-                            extEst.isEmpty() ? "" : "Est. " + extEst
+                            R.id.widget_extended_change_label,
+                            extSessionLabel
                         );
-                        views.setTextViewText(R.id.widget_extended_badge, extBadgeText);
-                        views.setTextColor(R.id.widget_extended_badge, extStyle.textColor);
+                        views.setTextViewText(
+                            R.id.widget_extended_pct,
+                            extStyle.arrowPrefix + (extPct.isEmpty() ? "—" : extPct)
+                        );
+                        views.setTextColor(R.id.widget_extended_pct, extStyle.textColor);
+                        views.setTextViewText(R.id.widget_extended_abs, extAbs);
+                        views.setTextColor(R.id.widget_extended_abs, extStyle.textColor);
+                    }
+
+                    if (isValueMasked) {
+                        views.setTextViewText(R.id.widget_total_value, "••••••");
+                        views.setTextViewText(R.id.widget_total_badge, "••••••");
+                        views.setTextColor(
+                            R.id.widget_total_badge,
+                            Color.parseColor("#9AA4B2")
+                        );
                         views.setInt(
-                            R.id.widget_extended_badge,
+                            R.id.widget_total_badge,
                             "setBackgroundResource",
-                            extStyle.badgeDrawableRes
+                            R.drawable.bg_badge_flat
                         );
                     }
 
@@ -516,9 +579,24 @@ public class PortfolioWidgetProvider extends AppWidgetProvider {
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
         views.setOnClickPendingIntent(R.id.widget_portfolio_selector, openHoldingsPi);
-        views.setOnClickPendingIntent(R.id.widget_summary_tap_area, openHoldingsPi);
-        views.setOnClickPendingIntent(R.id.widget_extended_row, openHoldingsPi);
+        views.setOnClickPendingIntent(R.id.widget_session_tap_area, openHoldingsPi);
         views.setOnClickPendingIntent(R.id.widget_empty_state, openHoldingsPi);
+
+        // 1b. Tap Total Portfolio Value / Total Change -> instant < 16ms Privacy Mask toggle
+        Intent maskIntent = new Intent(context, PortfolioWidgetProvider.class);
+        maskIntent.setAction(ACTION_TOGGLE_PRIVACY_MASK);
+        maskIntent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId);
+        maskIntent.setData(
+            Uri.parse("kestrel://widget/mask/" + appWidgetId)
+        );
+        maskIntent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
+        PendingIntent maskPi = PendingIntent.getBroadcast(
+            context,
+            appWidgetId * 10 + 8,
+            maskIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+        views.setOnClickPendingIntent(R.id.widget_value_mask_area, maskPi);
 
         // 2. Manual Refresh Button (`↻`) — foreground broadcast for < 10ms dispatch
         Intent refreshIntent = new Intent(context, PortfolioWidgetProvider.class);

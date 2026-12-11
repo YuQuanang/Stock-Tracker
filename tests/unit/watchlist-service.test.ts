@@ -462,6 +462,7 @@ describe("Milestone 6: Watchlist Service, Valuation, Paper Simulator & Alerts", 
     const snapshot = await getWatchlistPageSnapshot({
       db,
       fetchImpl: firstViewFetch,
+      now: new Date("2026-11-13T12:00:00.000Z"),
     });
 
     for (const symbol of ["^DJI", "^GSPC", "^IXIC", "GOOG", "AAPL", "MSFT"]) {

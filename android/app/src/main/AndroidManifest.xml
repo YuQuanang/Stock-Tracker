@@ -37,6 +37,7 @@
                 <action android:name="app.kestrel.folio.widget.ACTION_TOGGLE_CHANGE_MODE" />
                 <action android:name="app.kestrel.folio.widget.ACTION_SORT_VALUE" />
                 <action android:name="app.kestrel.folio.widget.ACTION_SORT_SHARES" />
+                <action android:name="app.kestrel.folio.widget.ACTION_TOGGLE_PRIVACY_MASK" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

@@ -363,6 +363,10 @@ describe("Widget Portfolio Valuation & Formatting Service", () => {
     expect(payload.summary.extendedChangePctFormatted).toBe("+1.02%");
     expect(payload.summary.extendedChangeDirection).toBe("up");
     expect(payload.summary.extendedTotalValueFormatted).toBe("$7,728.00");
+    // Regular total unrealized P&L: S$1,550.00 + S$78.00 pre-market = +S$1,628.00 (+26.69% on S$6,100 cost basis)
+    expect(payload.summary.extendedTotalChangeAbsFormatted).toBe("+$1,628.00");
+    expect(payload.summary.extendedTotalChangePctFormatted).toBe("+26.69%");
+    expect(payload.summary.extendedTotalChangeDirection).toBe("up");
 
     const aapl = payload.holdings.find((h) => h.symbol === "AAPL");
     const dbs = payload.holdings.find((h) => h.symbol === "D05.SI");

@@ -182,6 +182,8 @@ export interface HoldingsOverviewSummary {
   totalExtendedMarketValueInBase?: string | null;
   totalExtendedChangeInBase?: string | null;
   totalExtendedChangePercent?: string | null;
+  totalExtendedUnrealizedPnlInBase?: string | null;
+  totalExtendedUnrealizedPnlPercent?: string | null;
   extendedOpenCount?: number;
   totalUnrealizedPnlInBase: string;
   totalUnrealizedPnlPercent: string | null;
@@ -654,6 +656,17 @@ export function buildValuedHoldings(params: {
           totalMarketValueInBase,
         )
       : null;
+  const totalExtendedUnrealizedPnlDec =
+    extendedOpenCount > 0
+      ? totalUnrealizedPnlInBase.plus(totalExtendedChangeInBase)
+      : null;
+  const totalExtendedUnrealizedPnlPctDec =
+    totalExtendedUnrealizedPnlDec !== null
+      ? safeDivide(
+          totalExtendedUnrealizedPnlDec.mul(HUNDRED),
+          totalCostBasisOfPricedOpenInBase,
+        )
+      : null;
 
   return {
     rows,
@@ -674,6 +687,14 @@ export function buildValuedHoldings(params: {
           : null,
       totalExtendedChangePercent: toNullableDecimalString(
         totalExtendedChangePctDec,
+        2,
+      ),
+      totalExtendedUnrealizedPnlInBase: toNullableDecimalString(
+        totalExtendedUnrealizedPnlDec,
+        2,
+      ),
+      totalExtendedUnrealizedPnlPercent: toNullableDecimalString(
+        totalExtendedUnrealizedPnlPctDec,
         2,
       ),
       extendedOpenCount,

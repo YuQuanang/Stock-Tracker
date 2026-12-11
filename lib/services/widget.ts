@@ -82,6 +82,9 @@ export interface WidgetSummaryBlock {
   extendedChangePctFormatted: string | null;
   extendedChangeDirection: ChangeDirection | null;
   extendedTotalValueFormatted: string | null;
+  extendedTotalChangeAbsFormatted: string | null;
+  extendedTotalChangePctFormatted: string | null;
+  extendedTotalChangeDirection: ChangeDirection | null;
   openCount: number;
   updatedAtIso: string;
   updatedTimeLabel: string;
@@ -355,6 +358,30 @@ function buildScopedSnapshot(params: {
             summary.baseCurrency,
           )
         : null,
+    extendedTotalChangeAbsFormatted:
+      hasSummaryExtended &&
+      summary.totalExtendedUnrealizedPnlInBase !== null &&
+      summary.totalExtendedUnrealizedPnlInBase !== undefined
+        ? formatMoney(
+            summary.totalExtendedUnrealizedPnlInBase,
+            summary.baseCurrency,
+            { signed: true },
+          )
+        : null,
+    extendedTotalChangePctFormatted:
+      hasSummaryExtended &&
+      summary.totalExtendedUnrealizedPnlPercent !== null &&
+      summary.totalExtendedUnrealizedPnlPercent !== undefined
+        ? formatPercent(summary.totalExtendedUnrealizedPnlPercent, {
+            signed: true,
+          })
+        : null,
+    extendedTotalChangeDirection:
+      hasSummaryExtended &&
+      summary.totalExtendedUnrealizedPnlInBase !== null &&
+      summary.totalExtendedUnrealizedPnlInBase !== undefined
+        ? resolveDirection(summary.totalExtendedUnrealizedPnlInBase)
+        : null,
     openCount: summary.openCount,
     updatedAtIso: params.nowIso,
     updatedTimeLabel: params.updatedTimeLabel,
@@ -372,6 +399,8 @@ function buildScopedSnapshot(params: {
     extendedChangeAbsFormatted: summaryBlock.extendedChangeAbsFormatted,
     extendedChangePctFormatted: summaryBlock.extendedChangePctFormatted,
     extendedTotalValueFormatted: summaryBlock.extendedTotalValueFormatted,
+    extendedTotalChangeAbsFormatted: summaryBlock.extendedTotalChangeAbsFormatted,
+    extendedTotalChangePctFormatted: summaryBlock.extendedTotalChangePctFormatted,
     holdings,
   });
   const contentHash = createHash("sha256")
