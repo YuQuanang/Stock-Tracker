@@ -238,4 +238,117 @@ describe("Step (b): market hours and stock price fetching", () => {
     expect(valued.summary.extendedSessionLabel).toBe("Pre-market");
     expect(valued.summary.totalExtendedChangeInBase).toBe("-37.7");
   });
+
+  it("retains settled after-hours prices overnight and on weekends when Yahoo resets fulldayPrice", async () => {
+    // Saturday 2026-12-12 13:45 SGT = Saturday 00:45 EST (after Friday 20:00 EST post-market close)
+    const weekendNow = new Date("2026-12-12T13:45:00+08:00");
+    const postStart = 1797022800; // Fri 2026-12-11 16:00 EST (regular close boundary)
+    const postEnd = 1797037200; // Fri 2026-12-11 20:00 EST
+
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        chart: {
+          result: [
+            {
+              meta: {
+                symbol: "NVDA",
+                currency: "USD",
+                exchangeName: "NMS",
+                exchangeTimezoneName: "America/New_York",
+                regularMarketPrice: 127.53,
+                regularMarketTime: 1797022801,
+                previousClose: 125.57,
+                chartPreviousClose: 125.57,
+                hasPrePostMarketData: true,
+                // Yahoo resets fulldayPrice back to regularMarketPrice after 20:00 ET
+                fulldayPrice: 127.53,
+                currentTradingPeriod: {
+                  pre: { start: 1796979600, end: 1796999400 },
+                  regular: { start: 1796999400, end: postStart },
+                  post: { start: postStart, end: postEnd },
+                },
+              },
+              timestamp: [1796999100, postStart, 1797036900, 1797037199],
+              indicators: {
+                quote: [{ close: [125.379, 127.53, 128.1, 128.2887] }],
+              },
+            },
+          ],
+        },
+      }),
+    });
+
+    const quote = await fetchStockPrice("NVDA", {
+      now: weekendNow,
+      fetchImpl: mockFetch as unknown as typeof fetch,
+    });
+
+    expect(quote.price).toBe("127.53");
+    expect(quote.previousClose).toBe("125.57");
+    expect(quote.priceStatus).toBe("last_close");
+    expect(quote.extendedQuote).toMatchObject({
+      session: "post",
+      label: "After-hours",
+      shortLabel: "After",
+      price: "128.2887",
+      change: "0.7587",
+      changePercent: "0.5949",
+      asOf: new Date(1797037199 * 1000).toISOString(),
+    });
+  });
+
+  it("falls back to intraday pre-market bars during active pre-market if fulldayPrice lags", async () => {
+    const preMarketNow = new Date("2026-12-10T22:15:00+08:00");
+    const preStart = 1796893200;
+    const preEnd = 1796913000;
+
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        chart: {
+          result: [
+            {
+              meta: {
+                symbol: "MSFT",
+                currency: "USD",
+                exchangeName: "NMS",
+                exchangeTimezoneName: "America/New_York",
+                regularMarketPrice: 439.91,
+                regularMarketTime: 1796850001,
+                previousClose: 441.6,
+                hasPrePostMarketData: true,
+                fulldayPrice: 439.91,
+                currentTradingPeriod: {
+                  pre: { start: preStart, end: preEnd },
+                  regular: { start: preEnd, end: 1796936400 },
+                  post: { start: 1796936400, end: 1796950800 },
+                },
+              },
+              timestamp: [1796912400, preEnd],
+              indicators: {
+                quote: [{ close: [442.5, 439.91] }],
+              },
+            },
+          ],
+        },
+      }),
+    });
+
+    const quote = await fetchStockPrice("MSFT", {
+      now: preMarketNow,
+      fetchImpl: mockFetch as unknown as typeof fetch,
+    });
+
+    expect(quote.extendedQuote).toMatchObject({
+      session: "pre",
+      label: "Pre-market",
+      shortLabel: "Pre",
+      price: "442.5",
+      change: "2.59",
+      changePercent: "0.5888",
+    });
+  });
 });

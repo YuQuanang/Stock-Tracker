@@ -195,7 +195,7 @@ async function fetchLatestViaYahoo(
 
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
     yahooSymbol,
-  )}?interval=1d&range=5d&includePrePost=true`;
+  )}?interval=5m&range=1d&includePrePost=true`;
 
   const payload = await fetchProviderJson<YahooChartResponse>({
     provider: "Yahoo Finance",
@@ -280,55 +280,60 @@ async function fetchLatestViaYahoo(
     }
   }
 
-  // Yahoo `range=5d` sets `chartPreviousClose` to the close BEFORE the 5-day
-  // chart window rather than yesterday's close; prefer the last daily bar
-  // strictly before `effectiveDate` when daily bars are included.
-  let previousClose: string | null = null;
+  // Prefer Yahoo's explicit `meta.previousClose` (official prior regular close on
+  // `range=1d`), falling back to prior-day bar closes before `chartPreviousClose`.
   const barTimestamps = result?.timestamp ?? [];
   const barCloses = result?.indicators?.quote?.[0]?.close ?? [];
-  for (
-    let idx = Math.min(barTimestamps.length, barCloses.length) - 1;
-    idx >= 0;
-    idx -= 1
-  ) {
-    const barClose = barCloses[idx];
-    const barTimestamp = barTimestamps[idx];
-    if (
-      typeof barClose !== "number" ||
-      !Number.isFinite(barClose) ||
-      barClose <= 0 ||
-      typeof barTimestamp !== "number"
+  let previousClose: string | null =
+    typeof meta.previousClose === "number" &&
+    Number.isFinite(meta.previousClose) &&
+    meta.previousClose > 0
+      ? toDecimalString(toDecimal(meta.previousClose * priceScale), 6)
+      : null;
+
+  if (previousClose === null) {
+    for (
+      let idx = Math.min(barTimestamps.length, barCloses.length) - 1;
+      idx >= 0;
+      idx -= 1
     ) {
-      continue;
-    }
-    const barDate = toIsoDateInTimezone(barTimestamp, exchangeTimeZone);
-    if (barDate < effectiveDate) {
-      previousClose = toDecimalString(
-        toDecimal(barClose * priceScale).toDecimalPlaces(4),
-        4,
-      );
-      break;
+      const barClose = barCloses[idx];
+      const barTimestamp = barTimestamps[idx];
+      if (
+        typeof barClose !== "number" ||
+        !Number.isFinite(barClose) ||
+        barClose <= 0 ||
+        typeof barTimestamp !== "number"
+      ) {
+        continue;
+      }
+      const barDate = toIsoDateInTimezone(barTimestamp, exchangeTimeZone);
+      if (barDate < effectiveDate) {
+        previousClose = toDecimalString(
+          toDecimal(barClose * priceScale).toDecimalPlaces(4),
+          4,
+        );
+        break;
+      }
     }
   }
 
-  if (previousClose === null) {
-    const prevCloseNum = meta.previousClose ?? meta.chartPreviousClose;
-    previousClose =
-      typeof prevCloseNum === "number" && Number.isFinite(prevCloseNum)
-        ? toDecimalString(toDecimal(prevCloseNum * priceScale), 6)
-        : null;
+  if (
+    previousClose === null &&
+    typeof meta.chartPreviousClose === "number" &&
+    Number.isFinite(meta.chartPreviousClose) &&
+    meta.chartPreviousClose > 0
+  ) {
+    previousClose = toDecimalString(
+      toDecimal(meta.chartPreviousClose * priceScale),
+      6,
+    );
   }
 
   const regularPriceDec = toDecimal(meta.regularMarketPrice * priceScale);
   let extendedQuote: ExtendedHoursQuote | null = null;
 
-  if (
-    !session.isOpen &&
-    meta.hasPrePostMarketData === true &&
-    typeof meta.fulldayPrice === "number" &&
-    Number.isFinite(meta.fulldayPrice) &&
-    meta.fulldayPrice > 0
-  ) {
+  if (!session.isOpen && meta.hasPrePostMarketData === true) {
     const nowUnix = Math.floor(now.getTime() / 1000);
     const prePeriod = meta.currentTradingPeriod?.pre;
     const postPeriod = meta.currentTradingPeriod?.post;
@@ -343,18 +348,95 @@ async function fetchLatestViaYahoo(
       nowUnix >= postPeriod.start &&
       nowUnix < postPeriod.end;
 
-    let extSession: ExtendedMarketSession | null = null;
-    if (inYahooPre || session.extendedSession === "pre-market") {
-      extSession = "pre";
-    } else if (inYahooPost || session.extendedSession === "after-hours") {
-      extSession = "post";
-    } else if (Math.abs(meta.fulldayPrice - meta.regularMarketPrice) >= 1e-6) {
-      // Settled after-hours price carried through overnight / weekend closed hours
-      extSession = "post";
+    const hasFullday =
+      typeof meta.fulldayPrice === "number" &&
+      Number.isFinite(meta.fulldayPrice) &&
+      meta.fulldayPrice > 0;
+    const hasDistinctFullday =
+      hasFullday &&
+      Math.abs((meta.fulldayPrice as number) - meta.regularMarketPrice) >= 1e-6;
+
+    // Exclude regular-session boundary timestamps (`pre.end` = 09:30 open, `post.start` = 16:00 close).
+    let lastPreBar: { timestamp: number; close: number } | null = null;
+    let lastPostBar: { timestamp: number; close: number } | null = null;
+    for (
+      let idx = Math.min(barTimestamps.length, barCloses.length) - 1;
+      idx >= 0;
+      idx -= 1
+    ) {
+      const barTimestamp = barTimestamps[idx];
+      const barClose = barCloses[idx];
+      if (
+        typeof barTimestamp !== "number" ||
+        typeof barClose !== "number" ||
+        !Number.isFinite(barClose) ||
+        barClose <= 0
+      ) {
+        continue;
+      }
+      if (
+        !lastPostBar &&
+        typeof postPeriod?.start === "number" &&
+        typeof postPeriod?.end === "number" &&
+        barTimestamp > postPeriod.start &&
+        barTimestamp <= postPeriod.end
+      ) {
+        lastPostBar = { timestamp: barTimestamp, close: barClose };
+      }
+      if (
+        !lastPreBar &&
+        typeof prePeriod?.start === "number" &&
+        typeof prePeriod?.end === "number" &&
+        barTimestamp >= prePeriod.start &&
+        barTimestamp < prePeriod.end
+      ) {
+        lastPreBar = { timestamp: barTimestamp, close: barClose };
+      }
+      if (lastPreBar && lastPostBar) {
+        break;
+      }
     }
 
-    if (extSession !== null) {
-      const extPriceDec = toDecimal(meta.fulldayPrice * priceScale);
+    let extSession: ExtendedMarketSession | null = null;
+    let extPriceNum: number | null = null;
+    let extAsOfIso = now.toISOString();
+
+    if (inYahooPre || session.extendedSession === "pre-market") {
+      extSession = "pre";
+      if (hasDistinctFullday) {
+        extPriceNum = meta.fulldayPrice as number;
+      } else if (lastPreBar !== null) {
+        extPriceNum = lastPreBar.close;
+        extAsOfIso = new Date(lastPreBar.timestamp * 1000).toISOString();
+      } else if (hasFullday) {
+        extPriceNum = meta.fulldayPrice as number;
+      }
+    } else if (inYahooPost || session.extendedSession === "after-hours") {
+      extSession = "post";
+      if (hasDistinctFullday) {
+        extPriceNum = meta.fulldayPrice as number;
+      } else if (lastPostBar !== null) {
+        extPriceNum = lastPostBar.close;
+        extAsOfIso = new Date(lastPostBar.timestamp * 1000).toISOString();
+      } else if (hasFullday) {
+        extPriceNum = meta.fulldayPrice as number;
+      }
+    } else if (hasDistinctFullday) {
+      extSession = "post";
+      extPriceNum = meta.fulldayPrice as number;
+    } else if (
+      lastPostBar !== null &&
+      Math.abs(lastPostBar.close - meta.regularMarketPrice) >= 1e-6
+    ) {
+      // Yahoo resets `fulldayPrice` back to `regularMarketPrice` after 20:00 ET;
+      // retain the final settled post-market bar overnight and over weekends.
+      extSession = "post";
+      extPriceNum = lastPostBar.close;
+      extAsOfIso = new Date(lastPostBar.timestamp * 1000).toISOString();
+    }
+
+    if (extSession !== null && extPriceNum !== null) {
+      const extPriceDec = toDecimal(extPriceNum * priceScale);
       const extDiffDec = extPriceDec.minus(regularPriceDec);
       const extPctDec = regularPriceDec.gt(0)
         ? extDiffDec.div(regularPriceDec).mul(100)
@@ -366,7 +448,7 @@ async function fetchLatestViaYahoo(
         price: toDecimalString(extPriceDec, 6),
         change: toDecimalString(extDiffDec, 6),
         changePercent: toDecimalString(extPctDec, 4),
-        asOf: now.toISOString(),
+        asOf: extAsOfIso,
       };
     }
   }

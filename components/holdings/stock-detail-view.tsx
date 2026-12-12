@@ -1156,22 +1156,24 @@ export function StockDetailView({
                       key={`${lot.portfolioId}-${lot.buyTransactionId}`}
                       className="space-y-2 px-4 py-3.5"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <div>
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
                           <p className="font-mono text-[13.5px] font-semibold text-ink">
                             {lot.localDate}
                           </p>
-                          <p className="text-[12px] text-ink-2">
+                          <p className="truncate text-[12px] text-ink-2">
                             {lot.portfolioName}
                             {lot.isZeroCostBuy ? " · Zero-cost lot" : ""}
                           </p>
                         </div>
-                        <GainBadge
-                          amount={lot.unrealizedPnl}
-                          currency={instrument.currency}
-                          percent={lot.unrealizedPnlPercent}
-                          size="sm"
-                        />
+                        <div className="shrink-0">
+                          <GainBadge
+                            amount={lot.unrealizedPnl}
+                            currency={instrument.currency}
+                            percent={lot.unrealizedPnlPercent}
+                            size="sm"
+                          />
+                        </div>
                       </div>
 
                       <div className="num flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-ink-2">
@@ -1296,12 +1298,12 @@ export function StockDetailView({
                       key={`${match.sellTransactionId}-${match.buyTransactionId}-${idx}`}
                       className="space-y-2 px-4 py-3.5"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <div>
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
                           <p className="font-mono text-[13px] font-semibold text-ink">
                             {match.buyDate} → {match.sellDate}
                           </p>
-                          <p className="text-[12px] text-ink-2">
+                          <p className="break-words text-[12px] text-ink-2">
                             {match.portfolioName} ·{" "}
                             <span className="num">
                               {formatQuantity(match.sharesMatched)} sh
@@ -1311,12 +1313,14 @@ export function StockDetailView({
                               : ""}
                           </p>
                         </div>
-                        <GainBadge
-                          amount={match.realizedPnl}
-                          currency={instrument.currency}
-                          percent={match.realizedPnlPercent}
-                          size="sm"
-                        />
+                        <div className="shrink-0">
+                          <GainBadge
+                            amount={match.realizedPnl}
+                            currency={instrument.currency}
+                            percent={match.realizedPnlPercent}
+                            size="sm"
+                          />
+                        </div>
                       </div>
 
                       <div className="num flex items-center justify-between text-[12px] text-ink-2">
@@ -1471,8 +1475,8 @@ export function StockDetailView({
                         key={div.transactionId}
                         className="space-y-2 px-4 py-3.5"
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <div>
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2">
                               <p className="font-mono text-[13.5px] font-semibold text-ink">
                                 {div.localDate}
@@ -1483,14 +1487,14 @@ export function StockDetailView({
                                 </span>
                               )}
                             </div>
-                            <p className="text-[12px] text-ink-2">
+                            <p className="break-words text-[12px] text-ink-2">
                               {div.portfolioName}
                               {Number(div.sharesEligible) > 0
                                 ? ` · ${formatQuantity(div.sharesEligible)} sh @ ${formatMoney(div.dividendPerShare, instrument.currency)}/sh`
                                 : ""}
                             </p>
                           </div>
-                          <div className="text-right">
+                          <div className="shrink-0 text-right">
                             <GainBadge
                               amount={div.netAmount}
                               currency={instrument.currency}

@@ -569,9 +569,6 @@ export function DashboardView({
       });
       if (next.forceRefresh) {
         qs.set("forceRefresh", "true");
-      } else if (next.portfolioId === snapshot.scope.portfolioFilterId) {
-        // Currency toggles on the current portfolio reuse warm server/DB caches in milliseconds.
-        qs.set("cacheOnly", "true");
       }
       const res = await fetch(`/api/analytics?${qs.toString()}`, {
         signal: controller.signal,

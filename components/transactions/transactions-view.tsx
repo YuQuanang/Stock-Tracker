@@ -446,52 +446,50 @@ export function TransactionsView({
                             : commVal;
                           const net = Math.max(0, gross - taxAmt);
                           return taxAmt > 0
-                            ? `Net ${formatMoney(net, row.currency)} (Gross ${formatMoney(gross, row.currency)} · ${row.commissionRaw} tax)`
+                            ? `Net ${formatMoney(net, row.currency)} · Gross ${formatMoney(gross, row.currency)} (${row.commissionRaw} tax)`
                             : `Dividend · ${formatMoney(row.quantity, row.currency)}`;
                         })()
                       : `${formatQuantity(row.quantity)} sh × ${formatMoney(row.price, row.currency)}`;
 
                 return (
                   <div key={row.id} className="cv-card px-4 py-3.5">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono text-[15px] font-semibold text-ink">
-                            {row.symbol}
+                    <div className="flex items-baseline justify-between gap-3">
+                      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                        <span className="font-mono whitespace-nowrap text-[15px] font-semibold text-ink">
+                          {row.symbol}
+                        </span>
+                        <span className="whitespace-nowrap rounded-[6px] bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink-2">
+                          {row.type}
+                        </span>
+                        {exchangeLabel && (
+                          <span className="whitespace-nowrap text-[11px] text-ink-3">
+                            {exchangeLabel}
                           </span>
-                          <span className="rounded-[6px] bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink-2">
-                            {row.type}
-                          </span>
-                          {exchangeLabel && (
-                            <span className="text-[11px] text-ink-3">
-                              {exchangeLabel}
-                            </span>
-                          )}
-                        </div>
-                        {row.instrumentName && (
-                          <p className="mt-0.5 truncate text-[12.5px] text-ink-2">
-                            {row.instrumentName}
-                          </p>
                         )}
                       </div>
 
-                      <div className="shrink-0 text-right">
-                        <p className="num text-[15px] font-semibold text-ink">
-                          {row.totalCostSgd
-                            ? formatMoney(row.totalCostSgd, "SGD")
-                            : "—"}
-                        </p>
-                        <p className="num mt-0.5 text-[12px] text-ink-2">
-                          {qtyAndPriceText}
-                          {row.currency === "USD" && row.fxRateToSgd
-                            ? ` · @${row.fxRateToSgd}`
-                            : ""}
-                        </p>
-                      </div>
+                      <p className="num shrink-0 whitespace-nowrap text-right text-[15px] font-semibold text-ink">
+                        {row.totalCostSgd
+                          ? formatMoney(row.totalCostSgd, "SGD")
+                          : "—"}
+                      </p>
                     </div>
 
-                    <div className="mt-2 flex items-center justify-between gap-2 text-[12px] text-ink-2">
-                      <span className="truncate">
+                    {row.instrumentName && (
+                      <p className="mt-1 truncate text-[12.5px] text-ink-2">
+                        {row.instrumentName}
+                      </p>
+                    )}
+
+                    <p className="num mt-1 break-words text-[12px] leading-relaxed text-ink-2">
+                      {qtyAndPriceText}
+                      {row.currency === "USD" && row.fxRateToSgd
+                        ? ` · @${row.fxRateToSgd}`
+                        : ""}
+                    </p>
+
+                    <div className="mt-2.5 flex items-center justify-between gap-2 text-[12px] text-ink-2">
+                      <span className="min-w-0 flex-1 truncate">
                         {row.portfolioName} ·{" "}
                         <span className="font-mono">
                           {row.localDate} {row.localTime.slice(0, 5)}
@@ -502,7 +500,7 @@ export function TransactionsView({
                           type="button"
                           onClick={() => openEditTransaction(row)}
                           aria-label={`Edit ${row.symbol} transaction`}
-                          className="rounded-[8px] p-1.5 text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink"
+                          className="relative rounded-[8px] p-1.5 text-ink-2 transition-colors after:absolute after:-inset-1.5 after:content-[''] hover:bg-surface-2 hover:text-ink"
                         >
                           <Pencil size={16} aria-hidden="true" />
                         </button>
@@ -510,7 +508,7 @@ export function TransactionsView({
                           type="button"
                           onClick={() => handleDeleteTransaction(row)}
                           aria-label={`Delete ${row.symbol} transaction`}
-                          className="rounded-[8px] p-1.5 text-ink-2 transition-colors hover:bg-surface-2 hover:text-loss"
+                          className="relative rounded-[8px] p-1.5 text-ink-2 transition-colors after:absolute after:-inset-1.5 after:content-[''] hover:bg-surface-2 hover:text-loss"
                         >
                           <Trash2 size={16} aria-hidden="true" />
                         </button>
