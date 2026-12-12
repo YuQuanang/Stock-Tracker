@@ -6,7 +6,6 @@ import {
   AlertCircle,
   ArrowDownToLine,
   CheckCircle2,
-  ChevronDown,
   DatabaseBackup,
   FileSpreadsheet,
   FileUp,
@@ -20,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
 import { getButtonClasses } from "@/components/ui/button-styles";
 import { Card } from "@/components/ui/card";
+import { OriginSelect } from "@/components/ui/origin-popover";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
   downloadFromApiUrl,
@@ -889,28 +889,23 @@ export function ImportExportView({
           </div>
 
           <div className="w-full sm:w-64">
-            <label
-              htmlFor="export-portfolio-select"
-              className="mb-1.5 flex h-5 items-center text-[13px] font-medium text-ink-2"
-            >
+            <span className="mb-1.5 flex h-5 items-center text-[13px] font-medium text-ink-2">
               Scope for CSV exports
-            </label>
-            <div className="relative">
-              <select
-                id="export-portfolio-select"
-                value={exportPortfolioId}
-                onChange={(e) => setExportPortfolioId(e.target.value)}
-                className="field-input appearance-none pr-9"
-              >
-                <option value="all">All portfolios</option>
-                {portfolios.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} ({p.type === "watchlist" ? "Watchlist" : p.defaultCurrency})
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-2" />
-            </div>
+            </span>
+            <OriginSelect
+              ariaLabel="Scope for CSV exports"
+              value={exportPortfolioId}
+              align="end"
+              options={[
+                { value: "all", label: "All portfolios" },
+                ...portfolios.map((p) => ({
+                  value: p.id,
+                  label: `${p.name} (${p.type === "watchlist" ? "Watchlist" : p.defaultCurrency})`,
+                })),
+              ]}
+              onChange={(nextId) => setExportPortfolioId(nextId)}
+              className="w-full"
+            />
           </div>
         </div>
 

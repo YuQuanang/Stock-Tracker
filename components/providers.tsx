@@ -3,22 +3,12 @@
 import { MotionConfig } from "framer-motion";
 import { useEffect, type ReactNode } from "react";
 import { NativeBridge } from "@/components/app-shell/native-bridge";
+import { ToastProvider } from "@/components/ui/toast";
 import {
   markClientAppHydrated,
   primeSnapshotCache,
 } from "@/lib/client/snapshot-cache";
 
-/**
- * App-wide client providers.
- *
- * `reducedMotion="user"` makes Framer Motion honour the operating system's
- * "reduce motion" setting by turning transform/layout animations into plain
- * fades, as required for accessibility.
- *
- * Warms the client SWR snapshot cache (`IndexedDB` -> in-memory Map) on mount,
- * and registers `/sw.js` in production (non-localhost) while actively clearing
- * SW caches on localhost so `npm run dev` never serves stale chunks.
- */
 export function Providers({ children }: { children: ReactNode }) {
   useEffect(() => {
     markClientAppHydrated();
@@ -34,6 +24,7 @@ export function Providers({ children }: { children: ReactNode }) {
       window.location.hostname === "::1" ||
       window.location.hostname === "10.0.2.2";
 
+    /* Unregister service workers on localhost so dev never serves stale chunks. */
     if (process.env.NODE_ENV !== "production" || isLocalhost) {
       navigator.serviceWorker
         .getRegistrations()
@@ -62,15 +53,15 @@ export function Providers({ children }: { children: ReactNode }) {
       return;
     }
 
-    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {
-      // Ignore registration failures in restricted or private contexts.
-    });
+    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
   }, []);
 
   return (
     <MotionConfig reducedMotion="user">
-      <NativeBridge />
-      {children}
+      <ToastProvider>
+        <NativeBridge />
+        {children}
+      </ToastProvider>
     </MotionConfig>
   );
 }

@@ -18,8 +18,10 @@ import {
 } from "react";
 import type { Portfolio } from "@/db/schema";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Sheet } from "@/components/ui/sheet";
+import { ShimmerText } from "@/components/ui/shimmer-text";
 import { invalidateClientCaches } from "@/lib/client/snapshot-cache";
 import { toDecimal } from "@/lib/finance/decimal";
 import { formatMoney, formatQuantity } from "@/lib/format";
@@ -1143,9 +1145,8 @@ export function TransactionSheet({
             </div>
 
             {isLoadingPrice ? (
-              <p className="mt-1 inline-flex items-center gap-1 text-[11.5px] leading-4 text-accent">
-                <Loader2 size={11} className="animate-spin" aria-hidden="true" />
-                Fetching quote…
+              <p className="mt-1 text-[11.5px] leading-4">
+                <ShimmerText>Fetching quote…</ShimmerText>
               </p>
             ) : stock.priceError ? (
               <p role="alert" className="mt-1 text-[11.5px] leading-4 text-loss">
@@ -1163,92 +1164,68 @@ export function TransactionSheet({
           </div>
         </div>
 
-        {/* FX Rate & Commission — strictly locked horizontal alignment */}
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label
-              htmlFor="tx-fx"
-              className="mb-1.5 block h-5 truncate text-[13px] font-medium leading-5 text-ink-2"
-            >
-              FX rate
-            </label>
-            {stock.currency === "SGD" ? (
-              <div className="relative">
-                <input
-                  id="tx-fx"
-                  type="text"
-                  disabled
-                  value="1.0000"
-                  className="field-input num pr-12"
-                />
-                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-medium text-ink-2">
-                  SGD
-                </span>
-              </div>
-            ) : (
-              <div className="relative">
-                <input
-                  id="tx-fx"
-                  type="text"
-                  inputMode="decimal"
-                  placeholder={isLoadingFx ? "Loading…" : "1.2816"}
-                  value={stock.fxRateToSgd}
-                  onChange={(event) => {
-                    commitStockState((prev) =>
-                      applyManualFxRateEdit(prev, event.target.value),
-                    );
-                  }}
-                  className="field-input num pr-12"
-                />
-                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-medium text-ink-2">
-                  SGD
-                </span>
-              </div>
-            )}
+        <div>
+          <label
+            htmlFor="tx-fx"
+            className="mb-1.5 block h-5 truncate text-[13px] font-medium leading-5 text-ink-2"
+          >
+            FX rate
+          </label>
+          {stock.currency === "SGD" ? (
+            <div className="relative">
+              <input
+                id="tx-fx"
+                type="text"
+                disabled
+                value="1.0000"
+                className="field-input num pr-12"
+              />
+              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-medium text-ink-2">
+                SGD
+              </span>
+            </div>
+          ) : (
+            <div className="relative">
+              <input
+                id="tx-fx"
+                type="text"
+                inputMode="decimal"
+                placeholder={isLoadingFx ? "Loading…" : "1.2816"}
+                value={stock.fxRateToSgd}
+                onChange={(event) => {
+                  commitStockState((prev) =>
+                    applyManualFxRateEdit(prev, event.target.value),
+                  );
+                }}
+                className="field-input num pr-12"
+              />
+              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-medium text-ink-2">
+                SGD
+              </span>
+            </div>
+          )}
 
-            {isLoadingFx ? (
-              <p className="mt-1 inline-flex items-center gap-1 text-[11.5px] leading-4 text-accent">
-                <Loader2 size={11} className="animate-spin" aria-hidden="true" />
-                Fetching USD→SGD…
-              </p>
-            ) : stock.fxError ? (
-              <p role="alert" className="mt-1 text-[11.5px] leading-4 text-loss">
-                {stock.fxError}
-              </p>
-            ) : stock.isManualFxRate ? (
-              <p className="mt-1 text-[11.5px] font-medium leading-4 text-accent">
-                Manual rate
-              </p>
-            ) : stock.fxLabel ? (
-              <p className="mt-1 truncate text-[11.5px] leading-4 text-ink-2">
-                {stock.fxLabel}
-              </p>
-            ) : stock.currency === "USD" ? (
-              <p className="mt-1 text-[11.5px] leading-4 text-ink-2">
-                1 USD in SGD
-              </p>
-            ) : null}
-          </div>
-
-          <div>
-            <label
-              htmlFor="tx-commission"
-              className="mb-1.5 block h-5 truncate text-[13px] font-medium leading-5 text-ink-2"
-            >
-              Commission
-            </label>
-            <input
-              id="tx-commission"
-              type="text"
-              placeholder="0 or 1%"
-              value={commission}
-              onChange={(event) => setCommission(event.target.value)}
-              className="field-input num"
-            />
-            <p className="mt-1 truncate text-[11.5px] leading-4 text-ink-2">
-              Flat fee or % (e.g. 1%)
+          {isLoadingFx ? (
+            <p className="mt-1 text-[11.5px] leading-4">
+              <ShimmerText>Fetching USD → SGD…</ShimmerText>
             </p>
-          </div>
+          ) : stock.fxError ? (
+            <p role="alert" className="mt-1 text-[11.5px] leading-4 text-loss">
+              {stock.fxError}
+            </p>
+          ) : stock.isManualFxRate ? (
+            <p className="mt-1 text-[11.5px] font-medium leading-4 text-accent">
+              Manual rate
+            </p>
+          ) : stock.fxLabel ? (
+            <p className="mt-1 truncate text-[11.5px] leading-4 text-ink-2">
+              {stock.fxLabel}
+            </p>
+          ) : stock.currency === "USD" ? (
+            <p className="mt-1 text-[11.5px] leading-4 text-ink-2">
+              1 USD in SGD
+            </p>
+          ) : null}
         </div>
 
         {/* Execution Date & Time */}
@@ -1337,23 +1314,60 @@ export function TransactionSheet({
           </div>
         )}
 
-        {/* Optional Note */}
-        <div>
-          <label
-            htmlFor="tx-notes"
-            className="mb-1.5 block h-5 truncate text-[13px] font-medium leading-5 text-ink-2"
-          >
-            Note
-          </label>
-          <input
-            id="tx-notes"
-            type="text"
-            placeholder="Optional note"
-            value={notes}
-            onChange={(event) => setNotes(event.target.value)}
-            className="field-input"
-          />
-        </div>
+        {/* Progressive disclosure for optional commission & note fields */}
+        <Disclosure
+          label="More options"
+          summary={
+            [
+              commission.trim() ? `Commission ${commission.trim()}` : null,
+              notes.trim() ? `Note added` : null,
+            ]
+              .filter(Boolean)
+              .join(" · ") || "Commission & notes"
+          }
+          defaultOpen={Boolean(
+            editingTransaction?.commissionRaw || editingTransaction?.notes,
+          )}
+        >
+          <div className="space-y-3.5">
+            <div>
+              <label
+                htmlFor="tx-commission"
+                className="mb-1.5 block h-5 truncate text-[13px] font-medium leading-5 text-ink-2"
+              >
+                Commission
+              </label>
+              <input
+                id="tx-commission"
+                type="text"
+                placeholder="0 or 1%"
+                value={commission}
+                onChange={(event) => setCommission(event.target.value)}
+                className="field-input num"
+              />
+              <p className="mt-1 truncate text-[11.5px] leading-4 text-ink-2">
+                Flat fee or % (e.g. 1%)
+              </p>
+            </div>
+
+            <div>
+              <label
+                htmlFor="tx-notes"
+                className="mb-1.5 block h-5 truncate text-[13px] font-medium leading-5 text-ink-2"
+              >
+                Note
+              </label>
+              <input
+                id="tx-notes"
+                type="text"
+                placeholder="Optional note"
+                value={notes}
+                onChange={(event) => setNotes(event.target.value)}
+                className="field-input"
+              />
+            </div>
+          </div>
+        </Disclosure>
 
         {/* Apple Wallet–style SGD Snapshot Summary Card */}
         <div className="flex items-center justify-between gap-4 rounded-[12px] border border-line bg-field-bg px-4 py-3">

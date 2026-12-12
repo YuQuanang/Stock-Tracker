@@ -3,7 +3,7 @@
 import { HoldingsView } from "@/components/holdings/holdings-view";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
-import { Skeleton } from "@/components/ui/skeleton";
+import { DelayedSkeletonGate, Skeleton } from "@/components/ui/skeleton";
 import { useInstantCachedSnapshot } from "@/lib/client/snapshot-cache";
 import type { HoldingsPageSnapshot } from "@/lib/services/holdings";
 
@@ -32,7 +32,8 @@ export default function HoldingsLoading() {
   }
 
   return (
-    <div className="space-y-6" aria-busy="true" aria-label="Loading holdings">
+    <DelayedSkeletonGate>
+      <div className="space-y-6" aria-busy="true" aria-label="Loading holdings">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-2">
           <Skeleton className="h-7 w-36" />
@@ -77,7 +78,8 @@ export default function HoldingsLoading() {
           ))}
         </div>
       </Card>
-    </div>
+      </div>
+    </DelayedSkeletonGate>
   );
 }
 

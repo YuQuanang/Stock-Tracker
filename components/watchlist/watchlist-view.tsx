@@ -11,7 +11,6 @@ import {
   BellRing,
   Calculator,
   Check,
-  ChevronDown,
   ChevronRight,
   Eye,
   FolderCog,
@@ -32,12 +31,17 @@ import {
   TransactionSheet,
   type DefaultTransactionStock,
 } from "@/components/transactions/transaction-sheet";
+import { BlurSwap } from "@/components/ui/blur-swap";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { GainBadge } from "@/components/ui/gain-badge";
+import { OriginSelect } from "@/components/ui/origin-popover";
 import { PageHeader } from "@/components/ui/page-header";
+import { SharedLink, stockTransitionId } from "@/components/ui/shared-link";
+import { ShimmerText } from "@/components/ui/shimmer-text";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useToast } from "@/components/ui/toast";
 import { SimulateAlertsSheet } from "@/components/watchlist/simulate-alerts-sheet";
 import { WatchlistManageSheet } from "@/components/watchlist/watchlist-manage-sheet";
 import { usePriceFlashRef } from "@/hooks/use-price-flash";
@@ -345,7 +349,9 @@ export function WatchlistView({
     null,
   );
   const [removingKey, setRemovingKey] = useState<string | null>(null);
+  const [optimisticRemovedKeys, setOptimisticRemovedKeys] = useState<string[]>([]);
   const [actionError, setActionError] = useState<string | null>(null);
+  const toast = useToast();
 
   const [isManageSheetOpen, setIsManageSheetOpen] = useState(false);
   const [simulatingItem, setSimulatingItem] =
@@ -629,7 +635,12 @@ export function WatchlistView({
     if (!activeWatchlistId) {
       return [];
     }
-    const listItems = items.filter((i) => i.portfolioId === activeWatchlistId);
+    const removedSet = new Set(optimisticRemovedKeys);
+    const listItems = items.filter(
+      (i) =>
+        i.portfolioId === activeWatchlistId &&
+        !removedSet.has(`${i.portfolioId}::${i.instrumentId}`),
+    );
     const customIds = optimisticOrderByList[activeWatchlistId];
     if (!customIds || customIds.length === 0) {
       return listItems;
@@ -648,7 +659,7 @@ export function WatchlistView({
       ordered.push(remaining);
     }
     return ordered;
-  }, [items, activeWatchlistId, optimisticOrderByList]);
+  }, [items, activeWatchlistId, optimisticOrderByList, optimisticRemovedKeys]);
 
   const valuedActiveItems = useMemo(() => {
     const fxRate = fxUsdToSgd?.rate ?? null;
@@ -844,7 +855,9 @@ export function WatchlistView({
 
   async function handleRemoveItem(item: ValuedWatchlistItem) {
     const key = `${item.portfolioId}::${item.instrumentId}`;
+    const label = formatSymbolForDisplay(item.symbol);
     setRemovingKey(key);
+    setOptimisticRemovedKeys((prev) => (prev.includes(key) ? prev : [...prev, key]));
     setActionError(null);
     try {
       const response = await fetch(
@@ -852,21 +865,23 @@ export function WatchlistView({
         { method: "DELETE" },
       );
       if (!response.ok) {
-        const data = await response.json();
-        setActionError(
-          data.error ??
-            `Unable to remove ${formatSymbolForDisplay(item.symbol)}.`,
-        );
+        const data = await response.json().catch(() => ({}));
+        const message = data.error ?? `Unable to remove ${label}.`;
+        setOptimisticRemovedKeys((prev) => prev.filter((k) => k !== key));
+        setActionError(message);
+        toast.error(message);
         setRemovingKey(null);
         return;
       }
       setRemovingKey(null);
+      toast.success(`Removed ${label} from watchlist`);
       invalidateClientCaches({ keys: ["watchlist"], syncWidget: false });
       router.refresh();
     } catch {
-      setActionError(
-        `Network error while removing ${formatSymbolForDisplay(item.symbol)}.`,
-      );
+      const message = `Network error while removing ${label}.`;
+      setOptimisticRemovedKeys((prev) => prev.filter((k) => k !== key));
+      setActionError(message);
+      toast.error(message);
       setRemovingKey(null);
     }
   }
@@ -1141,9 +1156,8 @@ export function WatchlistView({
                         Add to &ldquo;{activeWatchlist?.name}&rdquo;
                       </p>
                       {isSearchingMarket && addableMarketMatches.length === 0 ? (
-                        <div className="space-y-1.5 px-3.5 py-3">
-                          <Skeleton className="h-3.5 w-24" />
-                          <Skeleton className="h-3 w-44" />
+                        <div className="px-3.5 py-3 text-[12.5px]">
+                          <ShimmerText>Searching markets…</ShimmerText>
                         </div>
                       ) : addableMarketMatches.length === 0 ? (
                         <p className="px-3.5 py-3 text-[12.5px] text-ink-3">
@@ -1179,26 +1193,30 @@ export function WatchlistView({
                                       {match.name}
                                     </p>
                                   </div>
-                                  <span className="inline-flex shrink-0 items-center gap-1 rounded-[8px] bg-accent/15 px-2.5 py-1 text-[12px] font-semibold text-accent">
-                                    {isAdding ? (
-                                      <>
-                                        <Loader2
-                                          size={13}
-                                          className="animate-spin"
-                                        />
-                                        <span>Adding…</span>
-                                      </>
-                                    ) : isJustAdded ? (
-                                      <>
-                                        <Check size={13} />
-                                        <span>Added</span>
-                                      </>
-                                    ) : (
-                                      <>
-                                        <Plus size={13} strokeWidth={2.2} />
-                                        <span>Add</span>
-                                      </>
-                                    )}
+                                  <span className="inline-flex shrink-0 items-center gap-1 rounded-[var(--radius-badge)] bg-accent/15 px-2.5 py-1 text-[12px] font-semibold text-accent">
+                                    <BlurSwap
+                                      swapKey={
+                                        isAdding
+                                          ? "adding"
+                                          : isJustAdded
+                                            ? "added"
+                                            : "add"
+                                      }
+                                    >
+                                      {isAdding ? (
+                                        <ShimmerText>Adding…</ShimmerText>
+                                      ) : isJustAdded ? (
+                                        <>
+                                          <Check size={13} />
+                                          <span>Added</span>
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Plus size={13} strokeWidth={2.2} />
+                                          <span>Add</span>
+                                        </>
+                                      )}
+                                    </BlurSwap>
                                   </span>
                                 </button>
                               </li>
@@ -1211,26 +1229,23 @@ export function WatchlistView({
                 )}
               </div>
 
-              <div className="relative sm:w-[205px]">
-                <select
-                  aria-label="Sort watchlist"
+              <div className="sm:w-[215px]">
+                <OriginSelect<SortMode>
+                  ariaLabel="Sort watchlist"
                   value={sortMode}
-                  onChange={(e) => setSortMode(e.target.value as SortMode)}
-                  className="field-input h-9.5 appearance-none bg-surface pr-8 text-[13.5px]"
-                >
-                  <option value="custom">Sort: Custom order</option>
-                  <option value="dayChange">Sort: Day change %</option>
-                  <option value="extendedChange">
-                    Sort: Pre-market / Extended %
-                  </option>
-                  <option value="paperReturn">Sort: Paper return %</option>
-                  <option value="symbol">Sort: Symbol A–Z</option>
-                </select>
-                <ChevronDown
-                  size={16}
-                  strokeWidth={1.9}
-                  aria-hidden="true"
-                  className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-2"
+                  align="end"
+                  options={[
+                    { value: "custom", label: "Sort: Custom order" },
+                    { value: "dayChange", label: "Sort: Day change %" },
+                    {
+                      value: "extendedChange",
+                      label: "Sort: Pre-market / Extended %",
+                    },
+                    { value: "paperReturn", label: "Sort: Paper return %" },
+                    { value: "symbol", label: "Sort: Symbol A–Z" },
+                  ]}
+                  onChange={(nextSort) => setSortMode(nextSort)}
+                  className="h-9.5 w-full bg-surface text-[13.5px]"
                 />
               </div>
             </div>
@@ -1294,7 +1309,20 @@ export function WatchlistView({
             <EmptyState
               icon={Eye}
               title={`“${activeWatchlist?.name}” is empty`}
-              description="Use the search bar above to find and add live stocks, ETFs, or crypto to this watchlist."
+              description="Search for stocks, ETFs, or crypto to track live quotes, sparklines, and price alerts."
+              actions={
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    const input = searchBoxRef.current?.querySelector("input");
+                    input?.focus();
+                    setIsSearchFocused(true);
+                  }}
+                >
+                  <Plus size={15} strokeWidth={2} aria-hidden="true" />
+                  <span>Add a ticker</span>
+                </Button>
+              }
             />
           ) : (
             <>
@@ -1320,8 +1348,9 @@ export function WatchlistView({
 
                       return (
                         <div key={rowKey} className="cv-card px-4 py-3.5">
-                          <Link
+                          <SharedLink
                             href={detailHref}
+                            transitionKey={stockTransitionId(item.symbol)}
                             className="flex items-center justify-between gap-3"
                           >
                             <div className="min-w-0 flex-1">
@@ -1393,13 +1422,13 @@ export function WatchlistView({
                                 </>
                               )}
                             </div>
-                          </Link>
+                          </SharedLink>
 
                           {item.extendedUnitPrice && item.extendedLabel && (
-                            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-[10px] border border-amber-400/20 bg-amber-400/8 px-3 py-2 text-[13px]">
-                              <span className="inline-flex items-center gap-1.5 font-medium text-amber-400">
+                            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-[var(--radius-control)] border border-extended/20 bg-extended/8 px-3 py-2 text-[13px]">
+                              <span className="inline-flex items-center gap-1.5 font-medium text-extended">
                                 <span
-                                  className="h-1.5 w-1.5 rounded-full bg-amber-400"
+                                  className="h-1.5 w-1.5 rounded-full bg-extended"
                                   aria-hidden="true"
                                 />
                                 {item.extendedLabel}

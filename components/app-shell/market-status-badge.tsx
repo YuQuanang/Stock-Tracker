@@ -85,7 +85,7 @@ function resolveVenueDisplay(session: ExtendedMarketSessionStatus | null): {
       dotState: "extended",
       shortStatus: "Pre",
       fullStatus: "Pre-market",
-      textClass: "font-medium text-amber-400",
+      textClass: "font-medium text-extended",
     };
   }
   if (session.extendedSession === "after-hours") {
@@ -93,7 +93,7 @@ function resolveVenueDisplay(session: ExtendedMarketSessionStatus | null): {
       dotState: "extended",
       shortStatus: "After",
       fullStatus: "After-hours",
-      textClass: "font-medium text-amber-400",
+      textClass: "font-medium text-extended",
     };
   }
   return {
@@ -109,7 +109,7 @@ function StatusDot({ state }: { state: VenueDotState }) {
     state === "open"
       ? "bg-accent"
       : state === "extended"
-        ? "bg-amber-400"
+        ? "bg-extended"
         : "bg-ink-3";
   return (
     <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">

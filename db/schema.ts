@@ -30,9 +30,6 @@ import {
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 
-// ---------------------------------------------------------------------------
-// Shared column helpers
-// ---------------------------------------------------------------------------
 
 /**
  * Exact decimal stored as lossless UTF-8 text (never SQLite REAL/NUMERIC
@@ -67,9 +64,7 @@ function createdAtColumn() {
   return defaultNowTimestampColumn("created_at");
 }
 
-// ---------------------------------------------------------------------------
-// Enum value tuples (enforced in TypeScript + SQLite CHECK constraints)
-// ---------------------------------------------------------------------------
+// Enforced in both TypeScript and SQLite CHECK constraints.
 
 export const PORTFOLIO_TYPES = ["holdings", "watchlist"] as const;
 export const ASSET_TYPES = [
@@ -89,9 +84,7 @@ export const TRANSACTION_TYPES = [
 export const DIVIDEND_MODES = ["cash", "shares"] as const;
 export const IMPORT_STATUSES = ["committed", "undone"] as const;
 
-// ---------------------------------------------------------------------------
-// Settings (exactly one row)
-// ---------------------------------------------------------------------------
+// Singleton row holding user-level preferences.
 
 export const settings = sqliteTable(
   "settings",
@@ -130,9 +123,7 @@ export const settings = sqliteTable(
   ],
 );
 
-// ---------------------------------------------------------------------------
-// CSV import log (declared early because other tables reference it)
-// ---------------------------------------------------------------------------
+// Declared early because portfolios and transactions reference its primary key.
 
 export const csvImportLog = sqliteTable(
   "csv_import_log",
@@ -156,9 +147,6 @@ export const csvImportLog = sqliteTable(
   ],
 );
 
-// ---------------------------------------------------------------------------
-// Portfolios
-// ---------------------------------------------------------------------------
 
 export const portfolio = sqliteTable(
   "portfolio",
@@ -187,9 +175,6 @@ export const portfolio = sqliteTable(
   ],
 );
 
-// ---------------------------------------------------------------------------
-// Instruments
-// ---------------------------------------------------------------------------
 
 export const instrument = sqliteTable(
   "instrument",
@@ -229,10 +214,7 @@ export const instrument = sqliteTable(
   ],
 );
 
-// ---------------------------------------------------------------------------
-// PortfolioInstrument: "this symbol is tracked in this portfolio"
-// Also stores watchlist data (date added, alerts, paper position).
-// ---------------------------------------------------------------------------
+// Links symbols to portfolios and holds watchlist alerts and paper positions.
 
 export const portfolioInstrument = sqliteTable(
   "portfolio_instrument",
@@ -265,9 +247,6 @@ export const portfolioInstrument = sqliteTable(
   (table) => [primaryKey({ columns: [table.portfolioId, table.instrumentId] })],
 );
 
-// ---------------------------------------------------------------------------
-// Transactions (the ledger)
-// ---------------------------------------------------------------------------
 
 export const transaction = sqliteTable(
   "transaction",
@@ -350,9 +329,7 @@ export const transaction = sqliteTable(
   ],
 );
 
-// ---------------------------------------------------------------------------
-// Market-data caches stored in the database
-// ---------------------------------------------------------------------------
+// Database-backed market-data caches.
 
 /**
  * Daily bars. Closes are stored UNADJUSTED so valuations use the real price on
@@ -418,9 +395,7 @@ export const corporateAction = sqliteTable(
   ],
 );
 
-// ---------------------------------------------------------------------------
-// Login attempts (rate limiting for the password gate)
-// ---------------------------------------------------------------------------
+// Rate-limiting log for the password gate.
 
 /**
  * Stored in the database, not memory, because serverless instances on Vercel

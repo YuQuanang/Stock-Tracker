@@ -129,10 +129,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         >
           <motion.div
             key={pathname}
-            initial={{ opacity: 0.92, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
+            initial={{ opacity: 0.94 }}
+            animate={{ opacity: 1 }}
             transition={pageTransition}
-            style={{ willChange: "transform, opacity" }}
           >
             {children}
           </motion.div>

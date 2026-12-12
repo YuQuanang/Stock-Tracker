@@ -6,7 +6,6 @@ interface CardProps {
   raised?: boolean;
 }
 
-/** Flat graphite surface (`#161B22`, `16px` radius, `1px #262D38` border). */
 export function Card({ children, className = "", raised = false }: CardProps) {
   return (
     <div

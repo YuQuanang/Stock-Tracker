@@ -23,11 +23,16 @@ import {
   type TickerMigrationTarget,
 } from "@/components/holdings/ticker-migration-sheet";
 import { TransactionSheet } from "@/components/transactions/transaction-sheet";
+import { AnimatedCheckbox } from "@/components/ui/animated-checkbox";
+import { AnimatedNumber } from "@/components/ui/animated-number";
+import { BlurSwap } from "@/components/ui/blur-swap";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { GainBadge } from "@/components/ui/gain-badge";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { stockTransitionId } from "@/components/ui/shared-link";
 import { Sheet } from "@/components/ui/sheet";
+import { ShimmerText } from "@/components/ui/shimmer-text";
 import { invalidateClientCaches } from "@/lib/client/snapshot-cache";
 import { usePriceFlashRef } from "@/hooks/use-price-flash";
 import { useQuotesPoll } from "@/hooks/use-quotes-poll";
@@ -584,18 +589,28 @@ export function StockDetailView({
             disabled={isRefreshing || isRetrying}
           >
             <RefreshCw
-              size={16}
+              size={15}
               strokeWidth={1.9}
               aria-hidden="true"
               className={isRefreshing || isRetrying ? "animate-spin" : undefined}
             />
-            <span>
-              {isRefreshing || isRetrying
-                ? "Checking…"
-                : instrument.priceNotFound || liveQuote?.priceNotFound
-                  ? "Retry lookup"
-                  : "Refresh"}
-            </span>
+            <BlurSwap
+              swapKey={
+                isRefreshing || isRetrying
+                  ? "checking"
+                  : instrument.priceNotFound || liveQuote?.priceNotFound
+                    ? "retry"
+                    : "refresh"
+              }
+            >
+              {isRefreshing || isRetrying ? (
+                <ShimmerText>Checking…</ShimmerText>
+              ) : instrument.priceNotFound || liveQuote?.priceNotFound ? (
+                <span>Retry lookup</span>
+              ) : (
+                <span>Refresh</span>
+              )}
+            </BlurSwap>
           </Button>
 
           <Button
@@ -608,10 +623,12 @@ export function StockDetailView({
         </div>
       </div>
 
-      {/* Hero Header Card: Symbol, Identity & Live Quote */}
       <Card className="p-5 sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0">
+          <div
+            style={{ viewTransitionName: stockTransitionId(instrument.symbol) }}
+            className="min-w-0"
+          >
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-mono text-[28px] font-semibold tracking-tight text-ink sm:text-[32px]">
                 {formatSymbolForDisplay(instrument.symbol)}
@@ -650,9 +667,12 @@ export function StockDetailView({
               <>
                 <p
                   ref={priceFlashRef}
-                  className="num inline-block rounded-[8px] text-[30px] font-semibold tracking-tight text-ink sm:text-[32px]"
+                  className="inline-block rounded-[var(--radius-badge)] text-[30px] font-semibold tracking-tight text-ink sm:text-[32px]"
                 >
-                  {formatMoney(effectiveUnitPrice, instrument.currency)}
+                  <AnimatedNumber
+                    value={formatMoney(effectiveUnitPrice, instrument.currency)}
+                    numericValue={Number(effectiveUnitPrice)}
+                  />
                 </p>
                 <div className="mt-1 flex flex-wrap items-center gap-2 sm:justify-end">
                   {!hasActiveOverride && (
@@ -669,10 +689,10 @@ export function StockDetailView({
                   </span>
                 </div>
                 {!hasActiveOverride && liveQuote?.extendedQuote && (
-                  <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-[10px] border border-amber-400/25 bg-amber-400/10 px-3.5 py-2 text-[13px] sm:inline-flex sm:justify-end">
-                    <span className="inline-flex items-center gap-1.5 font-semibold text-amber-400">
+                  <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-[var(--radius-control)] border border-extended/25 bg-extended/10 px-3.5 py-2 text-[13px] sm:inline-flex sm:justify-end">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-extended">
                       <span
-                        className="h-1.5 w-1.5 rounded-full bg-amber-400"
+                        className="h-1.5 w-1.5 rounded-full bg-extended"
                         aria-hidden="true"
                       />
                       {liveQuote.extendedQuote.label}
@@ -1636,14 +1656,18 @@ export function StockDetailView({
         description="Override live market quotes for unlisted, suspended, crypto, or delisted positions."
       >
         <form onSubmit={handleOverrideSubmit} className="space-y-4">
-          <label className="flex cursor-pointer items-start gap-3 rounded-[12px] border border-line bg-field-bg p-3.5">
-            <input
-              type="checkbox"
+          <div className="flex items-start gap-3 rounded-[var(--radius-inner)] border border-line bg-field-bg p-3.5">
+            <AnimatedCheckbox
+              id="stock-detail-override-delisted"
               checked={isDelistedInput}
-              onChange={(e) => setIsDelistedInput(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded accent-accent"
+              onChange={setIsDelistedInput}
+              ariaLabel="Mark as delisted or worthless"
+              className="mt-0.5"
             />
-            <div className="text-[13.5px]">
+            <label
+              htmlFor="stock-detail-override-delisted"
+              className="cursor-pointer text-[13.5px]"
+            >
               <span className="font-medium text-ink">
                 Mark as delisted or worthless
               </span>
@@ -1651,8 +1675,8 @@ export function StockDetailView({
                 Values the position at {formatMoney(0, instrument.currency)}{" "}
                 unless a custom liquidation/recovery price is entered below.
               </p>
-            </div>
-          </label>
+            </label>
+          </div>
 
           <div>
             <label

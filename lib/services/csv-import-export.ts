@@ -124,9 +124,6 @@ export interface CsvImportLogEntry {
   undoneAt: string | null;
 }
 
-// ---------------------------------------------------------------------------
-// Internal helpers
-// ---------------------------------------------------------------------------
 
 function parseCsvOrThrowUserError(csvText: string) {
   try {
@@ -277,9 +274,7 @@ async function assertDbPairFifoValid(params: {
   }
 }
 
-// ---------------------------------------------------------------------------
-// 1. Preview CSV Import (no database writes)
-// ---------------------------------------------------------------------------
+// Dry-run preview with no database writes.
 
 export async function previewCsvImport(
   csvText: string,
@@ -352,9 +347,7 @@ export async function previewCsvImport(
   };
 }
 
-// ---------------------------------------------------------------------------
-// 2. Commit CSV Import (atomic transaction)
-// ---------------------------------------------------------------------------
+// Commits parsed rows atomically in a single transaction.
 
 export interface CommitCsvImportInput {
   filename: string;
@@ -806,9 +799,7 @@ export async function commitCsvImport(
   });
 }
 
-// ---------------------------------------------------------------------------
-// 3. Undo CSV Import (atomic rollback)
-// ---------------------------------------------------------------------------
+// Atomically rolls back a prior import batch.
 
 export async function undoCsvImport(
   importId: string,
@@ -974,9 +965,6 @@ export async function undoCsvImport(
   });
 }
 
-// ---------------------------------------------------------------------------
-// 4. Import History Listing
-// ---------------------------------------------------------------------------
 
 export async function listCsvImportLogs(
   db?: Database,
@@ -1000,9 +988,6 @@ export async function listCsvImportLogs(
   }));
 }
 
-// ---------------------------------------------------------------------------
-// 5. Lossless MSP CSV Export, Clean CSV Export, Template & Full JSON Backup
-// ---------------------------------------------------------------------------
 
 function currentSgtDateString(): string {
   return formatInstantInOffset(new Date(), "+0800").localDate;

@@ -1,0 +1,95 @@
+/* Single source of truth for Kestrel color (OKLCH), radius, typography, and motion tokens. */
+
+:root,
+:root[data-theme="dark"],
+:root[data-theme="light"] {
+  color-scheme: dark;
+
+  /* Neutral surfaces (cool graphite hue aligned to accent blue) */
+  --scrim: oklch(0.15 0.011 262);
+  --bg: oklch(0.177 0.013 262);
+  --field-bg: oklch(0.199 0.015 260);
+  --field-bg-focus: oklch(0.22 0.016 258);
+  --hero-start: oklch(0.238 0.032 260);
+  --hero-end: oklch(0.208 0.018 260);
+  --surface: oklch(0.22 0.016 258);
+  --surface-2: oklch(0.25 0.019 258);
+  --surface-hover: oklch(0.279 0.023 259);
+  --surface-sticky: oklch(0.259 0.031 260);
+  --grid: oklch(0.266 0.021 258);
+  --line: oklch(0.295 0.022 259);
+  --material: var(--surface);
+
+  /* Segmented control surfaces */
+  --seg-track: var(--field-bg);
+  --seg-thumb: var(--surface-2);
+  --seg-thumb-border: var(--line);
+  --seg-thumb-shadow: 0 1px 2px oklch(0 0 0 / 0.35);
+
+  /* Text hierarchy (all pass WCAG AA on --surface; --ink-3 reserved for metadata) */
+  --ink: oklch(0.942 0.008 254);
+  --ink-2: oklch(0.72 0.023 257);
+  --ink-3: oklch(0.63 0.027 258);
+
+  /* Accent scale derived from one blue hue (262.5deg) */
+  --accent: oklch(0.655 0.156 262.5);
+  --accent-hover: oklch(0.705 0.148 262.5);
+  --accent-soft: oklch(0.655 0.156 262.5 / 0.14);
+  --accent-ink: var(--bg);
+
+  /* Semantic financial & session tokens (never decorative) */
+  --gain: oklch(0.723 0.192 149.6);
+  --loss: oklch(0.637 0.208 25.3);
+  --warning: oklch(0.769 0.165 70.1);
+  --extended: oklch(0.837 0.164 84.4);
+
+  /* Radii following inner = outer - padding */
+  --radius-sheet: 18px;
+  --radius-card: 16px;
+  --radius-inner: 12px;
+  --radius-control: 10px;
+  --radius-control-inner: 7px;
+  --radius-badge: 8px;
+  --radius-chip: 9999px;
+
+  /* Typography */
+  --tracking-caps: 0.06em;
+  --leading-body: 1.5;
+  --measure-prose: 65ch;
+
+  /* Motion timing (exits ~30% faster than entrances) */
+  --duration-fast: 150ms;
+  --duration-menu: 180ms;
+  --duration-swap: 200ms;
+  --duration-enter: 240ms;
+  --duration-exit: 170ms;
+  --duration-toast-in: 250ms;
+  --duration-toast-out: 170ms;
+  --duration-morph: 300ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-ios: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* Elevation */
+  --shadow-card: none;
+  --shadow-raised: 0 10px 30px oklch(0 0 0 / 0.52);
+
+  /* Embedded background grain tile (zero network requests) */
+  --noise-tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+}
+
+/* Regional gain scheme: red = up, green = down */
+:root[data-gain-scheme="red-up"],
+:root[data-theme="dark"][data-gain-scheme="red-up"],
+:root[data-theme="light"][data-gain-scheme="red-up"] {
+  --gain: oklch(0.637 0.208 25.3);
+  --loss: oklch(0.723 0.192 149.6);
+}
+
+/* Colour-blind-safe gain scheme */
+:root[data-gain-scheme="color-blind-safe"],
+:root[data-theme="dark"][data-gain-scheme="color-blind-safe"],
+:root[data-theme="light"][data-gain-scheme="color-blind-safe"] {
+  --gain: oklch(0.655 0.156 262.5);
+  --loss: oklch(0.769 0.165 70.1);
+}

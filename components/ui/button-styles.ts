@@ -1,7 +1,3 @@
-/**
- * Button styling shared by <Button> (client) and <ButtonLink> (works in server
- * components). Kept in a plain module so it can be imported from either.
- */
 export type ButtonVariant =
   | "primary"
   | "secondary"
@@ -12,32 +8,33 @@ export type ButtonSize = "md" | "sm" | "xs";
 export type ButtonShape = "rounded" | "pill";
 
 const BASE_CLASSES =
-  "inline-flex items-center justify-center whitespace-nowrap font-medium tracking-[-0.01em] transition-[background-color,border-color,color,transform,opacity,filter] duration-100 ease-out active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45";
+  "relative inline-flex cursor-pointer items-center justify-center whitespace-nowrap font-medium tracking-[-0.01em] transition-[background-color,border-color,color,transform,opacity,filter] duration-150 ease-out active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45";
 
+/* Mobile hit expansion preserves compact visual size while keeping >= 44px touch targets. */
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  md: "h-10 gap-2 px-4 text-[14px]",
-  sm: "h-9 gap-1.5 px-3 text-[13px]",
-  xs: "h-7.5 gap-1.5 px-2.5 text-[12px]",
+  md: "h-11 gap-2 px-4 text-[14px] sm:h-10",
+  sm: "h-9 gap-1.5 px-3 text-[13px] after:absolute after:-inset-y-1.5 after:-inset-x-1 after:content-[''] sm:after:hidden",
+  xs: "h-8 gap-1.5 px-2.5 text-[12px] after:absolute after:-inset-y-2 after:-inset-x-1.5 after:content-[''] sm:after:hidden",
 };
 
 const SHAPE_CLASSES: Record<ButtonShape, Record<ButtonSize, string>> = {
   rounded: {
-    md: "rounded-[10px]",
-    sm: "rounded-[10px]",
-    xs: "rounded-[8px]",
+    md: "rounded-[var(--radius-control)]",
+    sm: "rounded-[var(--radius-control)]",
+    xs: "rounded-[var(--radius-badge)]",
   },
   pill: {
-    md: "rounded-[10px]",
-    sm: "rounded-[10px]",
-    xs: "rounded-[8px]",
+    md: "rounded-[var(--radius-chip)]",
+    sm: "rounded-[var(--radius-chip)]",
+    xs: "rounded-[var(--radius-chip)]",
   },
 };
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    "bg-accent text-accent-ink font-semibold hover:brightness-110",
+    "bg-accent text-accent-ink font-semibold hover:bg-accent-hover",
   secondary:
-    "border border-line bg-surface-2 text-ink hover:border-ink-3/60 hover:bg-[#222934]",
+    "border border-line bg-surface-2 text-ink hover:border-ink-3/60 hover:bg-surface-hover",
   tinted:
     "border border-accent/25 bg-accent/12 text-accent hover:bg-accent/18",
   ghost:

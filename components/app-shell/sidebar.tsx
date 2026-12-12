@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { PanelLeftClose, PanelLeftOpen, Search } from "lucide-react";
@@ -19,9 +19,9 @@ interface SidebarProps {
   onOpenCommandPalette: () => void;
 }
 
-/** Desktop navigation. Hidden below the `md` breakpoint (the tab bar takes over). */
 export function Sidebar({ onOpenCommandPalette }: SidebarProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [pendingNav, setPendingNav] = useState<{ href: string; from: string } | null>(null);
   const effectivePathname =
@@ -50,7 +50,7 @@ export function Sidebar({ onOpenCommandPalette }: SidebarProps) {
           onClick={() => setIsCollapsed((collapsed) => !collapsed)}
           aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
           aria-expanded={!isCollapsed}
-          className="flex h-8 w-8 items-center justify-center rounded-[10px] text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink"
+          className="relative flex h-8 w-8 cursor-pointer items-center justify-center rounded-[var(--radius-control)] text-ink-2 transition-colors after:absolute after:-inset-1.5 after:content-[''] hover:bg-surface-2 hover:text-ink"
         >
           {isCollapsed ? (
             <PanelLeftOpen size={20} strokeWidth={1.75} aria-hidden="true" />
@@ -85,6 +85,8 @@ export function Sidebar({ onOpenCommandPalette }: SidebarProps) {
             <Link
               key={href}
               href={href}
+              onPointerDown={() => router.prefetch(href)}
+              onMouseEnter={() => router.prefetch(href)}
               onClick={() => {
                 if (pathname !== href) {
                   setPendingNav({ href, from: pathname });

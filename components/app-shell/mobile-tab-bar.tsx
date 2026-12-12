@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { LayoutGroup, motion } from "framer-motion";
 import {
   Briefcase,
@@ -34,13 +34,9 @@ interface MobileTabBarProps {
   onOpenMenu: () => void;
 }
 
-/**
- * Thumb-reachable bottom navigation bar for viewports below `md` (< 768px).
- * Exposes the 4 primary portfolio views directly and opens `MobileDrawer` for
- * Transactions, Import/Export, Settings, and Sign Out.
- */
 export function MobileTabBar({ isMenuOpen, onOpenMenu }: MobileTabBarProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const isKeyboardOpen = useVirtualKeyboardOpen();
   const isSecondaryRouteActive = SECONDARY_MENU_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
@@ -66,6 +62,7 @@ export function MobileTabBar({ isMenuOpen, onOpenMenu }: MobileTabBarProps) {
               <li key={href} className="flex">
                 <Link
                   href={href}
+                  onPointerDown={() => router.prefetch(href)}
                   aria-current={isActive ? "page" : undefined}
                   className={`relative flex flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-[10px] text-[11px] transition-[color,transform] duration-100 ease-out active:scale-[0.94] ${
                     isActive

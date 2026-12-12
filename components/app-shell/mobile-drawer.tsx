@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { X } from "lucide-react";
@@ -9,16 +9,16 @@ import { NAV_ITEMS } from "@/components/app-shell/nav-items";
 import { SignOutButton } from "@/components/app-shell/sign-out-button";
 import { BrandLogo } from "@/components/ui/brand-logo";
 import { APP_NAME } from "@/lib/brand";
-import { fadeQuick, sheetDismiss, springSmooth } from "@/lib/motion";
+import { fadeExitQuick, fadeQuick, sheetDismiss, springSmooth } from "@/lib/motion";
 
 interface MobileDrawerProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
-/** Slide-in navigation menu for screens below the `md` breakpoint. */
 export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
   const pathname = usePathname();
+  const router = useRouter();
 
   useEffect(() => {
     if (!isOpen) {
@@ -44,11 +44,10 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
         <div className="fixed inset-0 z-50 md:hidden">
           <motion.div
             initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={fadeQuick}
+            animate={{ opacity: 1, transition: fadeQuick }}
+            exit={{ opacity: 0, transition: fadeExitQuick }}
             onClick={onClose}
-            className="absolute inset-0 bg-black/60"
+            className="absolute inset-0 bg-scrim/70"
             aria-hidden="true"
           />
           <motion.nav
@@ -73,7 +72,7 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
                 type="button"
                 onClick={onClose}
                 aria-label="Close menu"
-                className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-[10px] text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink"
+                className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-[var(--radius-control)] text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink"
               >
                 <X size={20} strokeWidth={1.75} aria-hidden="true" />
               </button>
@@ -86,6 +85,7 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
                   <li key={href}>
                     <Link
                       href={href}
+                      onPointerDown={() => router.prefetch(href)}
                       onClick={onClose}
                       aria-current={isActive ? "page" : undefined}
                       className={`flex h-11 items-center gap-3 rounded-[10px] border px-3 text-[14px] transition-colors duration-150 ${

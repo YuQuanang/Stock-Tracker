@@ -1,7 +1,7 @@
 "use client";
 
 import { Card } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
+import { DelayedSkeletonGate, Skeleton } from "@/components/ui/skeleton";
 import { WatchlistView } from "@/components/watchlist/watchlist-view";
 import { useInstantCachedSnapshot } from "@/lib/client/snapshot-cache";
 import type { WatchlistPageSnapshot } from "@/lib/services/watchlist";
@@ -26,7 +26,8 @@ export default function WatchlistLoading() {
   }
 
   return (
-    <div className="space-y-6" aria-busy="true" aria-label="Loading watchlist">
+    <DelayedSkeletonGate>
+      <div className="space-y-6" aria-busy="true" aria-label="Loading watchlist">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-2">
           <Skeleton className="h-7 w-36" />
@@ -64,7 +65,8 @@ export default function WatchlistLoading() {
           ))}
         </div>
       </Card>
-    </div>
+      </div>
+    </DelayedSkeletonGate>
   );
 }
 

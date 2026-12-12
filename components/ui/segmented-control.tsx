@@ -14,16 +14,10 @@ interface SegmentedControlProps<T extends string> {
   value: T;
   onChange: (nextValue: T) => void;
   layoutId: string;
-  /** Stretches equal-width segments across 100% of container width (Apple sheet style). */
   fullWidth?: boolean;
-  /** Compact `"sm"` density is tailored for chart range bars (`1M`, `1Y`, `MAX`). */
   size?: "sm" | "md";
 }
 
-/**
- * Apple HIG segmented control with isolated `<LayoutGroup>`, scale-corrected
- * pill corner radius, tactile press micro-scale, and true dark/light elevation.
- */
 export function SegmentedControl<T extends string>({
   ariaLabel,
   options,
@@ -34,8 +28,9 @@ export function SegmentedControl<T extends string>({
   size = "md",
 }: SegmentedControlProps<T>) {
   const isSmall = size === "sm";
-  const trackRadius = isSmall ? "rounded-[10px] p-0.5" : "rounded-[10px] p-[3px]";
-  const thumbBorderRadius = isSmall ? 8 : 8;
+  /* Inner radius = outer (10px) - padding (3px) = 7px (or 2px padding -> 8px). */
+  const trackPadding = isSmall ? "p-[2px]" : "p-[3px]";
+  const thumbBorderRadius = isSmall ? 8 : 7;
 
   return (
     <LayoutGroup id={layoutId}>
@@ -50,8 +45,8 @@ export function SegmentedControl<T extends string>({
         }}
         className={
           fullWidth
-            ? `grid w-full border border-line ${trackRadius}`
-            : `no-scrollbar inline-flex max-w-full overflow-x-auto border border-line ${trackRadius}`
+            ? `grid w-full rounded-[var(--radius-control)] border border-line ${trackPadding}`
+            : `no-scrollbar inline-flex max-w-full overflow-x-auto rounded-[var(--radius-control)] border border-line ${trackPadding}`
         }
       >
         {options.map((option) => {
@@ -65,10 +60,10 @@ export function SegmentedControl<T extends string>({
               whileTap={{ scale: 0.97 }}
               transition={springSnappy}
               onClick={() => onChange(option.value)}
-              className={`relative flex shrink-0 items-center justify-center whitespace-nowrap font-medium tracking-[-0.01em] transition-colors duration-150 ${
+              className={`relative flex shrink-0 cursor-pointer items-center justify-center whitespace-nowrap font-medium tracking-[-0.01em] transition-colors duration-150 after:absolute after:-inset-y-2 after:inset-x-0 after:content-[''] sm:after:hidden ${
                 isSmall
-                  ? "num h-6.5 px-2 text-[11.5px] sm:px-2.5"
-                  : "h-8 px-3 text-[13px]"
+                  ? "num h-7 px-2 text-[11.5px] sm:px-2.5"
+                  : "h-8.5 px-3 text-[13px]"
               } ${isSelected ? "text-ink" : "text-ink-2 hover:text-ink"}`}
             >
               {isSelected && (

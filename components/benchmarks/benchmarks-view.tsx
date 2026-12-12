@@ -5,7 +5,6 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   ChartLine,
   Check,
-  ChevronDown,
   FileUp,
   Plus,
   Search,
@@ -20,6 +19,7 @@ import { ButtonLink } from "@/components/ui/button-link";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { GainBadge } from "@/components/ui/gain-badge";
+import { OriginSelect } from "@/components/ui/origin-popover";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -507,45 +507,36 @@ export function BenchmarksView({
       {/* Scope + Currency Alignment Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
-          <label className="sr-only" htmlFor="benchmarks-portfolio-filter">
-            Portfolio scope
-          </label>
-          <div className="relative inline-flex items-center">
-            <select
-              id="benchmarks-portfolio-filter"
-              value={selectedPortfolioId}
-              onChange={(e) => {
-                const allTracked = [
-                  ...new Set([
-                    ...PRESET_BENCHMARKS.map((p) => p.symbol),
-                    ...customSymbols,
-                    ...selectedSymbols,
-                  ]),
-                ];
-                void reloadAnalytics({
-                  portfolioId: e.target.value,
-                  currency: selectedCurrency,
-                  benchmarksList: allTracked,
-                  cacheOnly: e.target.value === selectedPortfolioId,
-                });
-              }}
-              className="field-input h-9.5 appearance-none bg-surface pr-8 text-[13.5px] font-medium"
-            >
-              <option value="all">
-                All Portfolios ({snapshot.portfolios.length})
-              </option>
-              {snapshot.portfolios.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-            <ChevronDown
-              size={16}
-              className="pointer-events-none absolute right-2.5 text-ink-2"
-              aria-hidden="true"
-            />
-          </div>
+          <OriginSelect
+            ariaLabel="Portfolio scope"
+            value={selectedPortfolioId}
+            options={[
+              {
+                value: "all",
+                label: `All Portfolios (${snapshot.portfolios.length})`,
+              },
+              ...snapshot.portfolios.map((p) => ({
+                value: p.id,
+                label: p.name,
+              })),
+            ]}
+            onChange={(nextId) => {
+              const allTracked = [
+                ...new Set([
+                  ...PRESET_BENCHMARKS.map((p) => p.symbol),
+                  ...customSymbols,
+                  ...selectedSymbols,
+                ]),
+              ];
+              void reloadAnalytics({
+                portfolioId: nextId,
+                currency: selectedCurrency,
+                benchmarksList: allTracked,
+                cacheOnly: nextId === selectedPortfolioId,
+              });
+            }}
+            className="h-9.5 min-w-[170px] bg-surface text-[13.5px]"
+          />
 
           <SegmentedControl
             ariaLabel="Comparison currency"
@@ -1185,7 +1176,7 @@ export function BenchmarksView({
                   </thead>
                   <tbody className="divide-y divide-line">
                     <tr className="bg-accent/8">
-                      <td className="sticky left-0 z-10 whitespace-nowrap bg-[#1B2433] py-3 pl-4 pr-2">
+                      <td className="sticky left-0 z-10 whitespace-nowrap bg-surface-sticky py-3 pl-4 pr-2">
                         <div className="flex items-center gap-2">
                           <span
                             className="h-2.5 w-2.5 shrink-0 rounded-full bg-accent"

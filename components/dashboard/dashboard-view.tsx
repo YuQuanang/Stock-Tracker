@@ -22,12 +22,17 @@ import { MoneyInvestedChart } from "@/components/charts/money-invested-chart";
 import { PortfolioValueChart } from "@/components/charts/portfolio-value-chart";
 import { Sparkline } from "@/components/charts/sparkline";
 import { PortfolioManageSheet } from "@/components/portfolios/portfolio-manage-sheet";
+import { AnimatedNumber } from "@/components/ui/animated-number";
+import { BlurSwap } from "@/components/ui/blur-swap";
 import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { GainBadge } from "@/components/ui/gain-badge";
+import { OriginSelect } from "@/components/ui/origin-popover";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
+import { SharedLink, stockTransitionId } from "@/components/ui/shared-link";
+import { ShimmerText } from "@/components/ui/shimmer-text";
 import { usePriceFlashRef } from "@/hooks/use-price-flash";
 import { useQuotesPoll } from "@/hooks/use-quotes-poll";
 import {
@@ -36,7 +41,7 @@ import {
 } from "@/lib/benchmarks/summary";
 import type { AnalyticsChartRange } from "@/lib/charts/theme";
 import { formatMoney, formatPercent } from "@/lib/format";
-import { fadeQuick, springSmooth } from "@/lib/motion";
+import { EASE_OUT, fadeExitQuick, fadeQuick, STAGGER_SECONDS, springSmooth } from "@/lib/motion";
 import { formatSymbolForDisplay } from "@/lib/transactions/form-logic";
 import {
   getCachedEnvelopeSync,
@@ -109,9 +114,10 @@ function MoverItemRow({
         : row.unrealizedPnlInBase;
 
   return (
-    <Link
+    <SharedLink
       href={`/holdings/${encodeURIComponent(row.symbol)}`}
-      className="-mx-1.5 flex items-center justify-between gap-3 rounded-[10px] px-2 py-2.5 text-[14px] transition-colors hover:bg-surface-2"
+      transitionKey={stockTransitionId(row.symbol)}
+      className="-mx-1.5 flex items-center justify-between gap-3 rounded-[var(--radius-control)] px-2 py-2.5 text-[14px] transition-colors hover:bg-surface-2"
     >
       <div className="min-w-0 flex-1">
         <p className="font-mono truncate text-[14px] font-semibold text-ink">
@@ -133,7 +139,7 @@ function MoverItemRow({
           row.extendedChangePercent !== null &&
           row.extendedChangePercent !== undefined && (
             <div className="mt-1 flex items-center justify-end gap-1.5">
-              <span className="text-[12px] font-medium text-amber-400">
+              <span className="text-[12px] font-medium text-extended">
                 {row.extendedShortLabel}
               </span>
               <GainBadge
@@ -156,7 +162,7 @@ function MoverItemRow({
           </div>
         )}
       </div>
-    </Link>
+    </SharedLink>
   );
 }
 
@@ -728,39 +734,28 @@ export function DashboardView({
             </p>
           </div>
 
-          {/* Scope & Currency Controls */}
           <div className="flex flex-wrap items-center gap-2">
-            <label className="sr-only" htmlFor="dashboard-portfolio-filter">
-              Portfolio scope
-            </label>
-            <div className="relative inline-flex items-center">
-              <select
-                id="dashboard-portfolio-filter"
-                value={selectedPortfolioId}
-                onChange={(e) =>
-                  void loadAnalyticsScope({
-                    portfolioId: e.target.value,
-                    currency: selectedCurrency,
-                  })
-                }
-                className="field-input h-9 appearance-none bg-surface pr-8 text-[13px] font-medium"
-              >
-                <option value="all">
-                  All Portfolios ({snapshot.portfolios.length})
-                </option>
-                {snapshot.portfolios.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown
-                size={16}
-                strokeWidth={1.75}
-                className="pointer-events-none absolute right-2.5 text-ink-2"
-                aria-hidden="true"
-              />
-            </div>
+            <OriginSelect
+              ariaLabel="Portfolio scope"
+              value={selectedPortfolioId}
+              options={[
+                {
+                  value: "all",
+                  label: `All Portfolios (${snapshot.portfolios.length})`,
+                },
+                ...snapshot.portfolios.map((p) => ({
+                  value: p.id,
+                  label: p.name,
+                })),
+              ]}
+              onChange={(nextId) =>
+                void loadAnalyticsScope({
+                  portfolioId: nextId,
+                  currency: selectedCurrency,
+                })
+              }
+              className="h-9 min-w-[165px] bg-surface text-[13px]"
+            />
 
             <Button
               variant="secondary"
@@ -801,8 +796,8 @@ export function DashboardView({
               }
             >
               <RefreshCw
-                size={16}
-                strokeWidth={1.75}
+                size={15}
+                strokeWidth={1.85}
                 className={
                   isLoadingScope || isBackgroundSyncing
                     ? "animate-spin"
@@ -810,11 +805,23 @@ export function DashboardView({
                 }
                 aria-hidden="true"
               />
-              {isLoadingScope
-                ? "Updating…"
-                : isBackgroundSyncing
-                  ? "Syncing…"
-                  : "Refresh"}
+              <BlurSwap
+                swapKey={
+                  isLoadingScope
+                    ? "updating"
+                    : isBackgroundSyncing
+                      ? "syncing"
+                      : "idle"
+                }
+              >
+                {isLoadingScope ? (
+                  <ShimmerText>Updating…</ShimmerText>
+                ) : isBackgroundSyncing ? (
+                  <ShimmerText>Syncing…</ShimmerText>
+                ) : (
+                  <span>Refresh</span>
+                )}
+              </BlurSwap>
             </Button>
           </div>
         </div>
@@ -828,11 +835,14 @@ export function DashboardView({
             <div className="flex flex-wrap items-baseline gap-3">
               <p
                 ref={totalValueFlashRef}
-                className="num inline-block rounded-[8px] px-1 -mx-1 text-[32px] font-semibold leading-none tracking-[-0.025em] text-ink"
+                className="inline-block rounded-[var(--radius-badge)] px-1 -mx-1 text-[32px] font-semibold leading-none tracking-[-0.025em] text-ink"
               >
-                {formatMoney(summary.totalMarketValueInBase, currency, {
-                  locale,
-                })}
+                <AnimatedNumber
+                  value={formatMoney(summary.totalMarketValueInBase, currency, {
+                    locale,
+                  })}
+                  numericValue={Number(summary.totalMarketValueInBase)}
+                />
               </p>
               <div className="flex items-center gap-2 text-[14px]">
                 <span className="text-[13px] text-ink-2">
@@ -850,10 +860,10 @@ export function DashboardView({
             {summary.extendedSessionLabel &&
               summary.totalExtendedChangeInBase !== null &&
               summary.totalExtendedChangeInBase !== undefined && (
-                <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-[10px] border border-amber-400/20 bg-amber-400/[0.06] px-3 py-2 text-[13px] sm:inline-flex">
-                  <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-amber-400/25 bg-amber-400/12 px-2 py-0.5 text-[12px] font-semibold text-amber-400">
+                <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-[var(--radius-control)] border border-extended/20 bg-extended/[0.06] px-3 py-2 text-[13px] sm:inline-flex">
+                  <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-extended/25 bg-extended/12 px-2 py-0.5 text-[12px] font-semibold text-extended">
                     <span
-                      className="h-1.5 w-1.5 rounded-full bg-amber-400"
+                      className="h-1.5 w-1.5 rounded-full bg-extended"
                       aria-hidden="true"
                     />
                     {summary.extendedSessionLabel}
@@ -911,9 +921,14 @@ export function DashboardView({
           isLoadingScope ? "opacity-65" : "opacity-100"
         }`}
       >
-        {/* Row 1: Secondary Performance Metric Cards (Apple-style balanced 3-part anatomy) */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <Card className="flex flex-col justify-between p-5">
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.22, delay: 0, ease: EASE_OUT }}
+            className="flex"
+          >
+          <Card className="flex w-full flex-col justify-between p-5">
             <div>
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
@@ -969,8 +984,15 @@ export function DashboardView({
               </div>
             </dl>
           </Card>
+          </motion.div>
 
-          <Card className="flex flex-col justify-between p-5">
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.22, delay: STAGGER_SECONDS, ease: EASE_OUT }}
+            className="flex"
+          >
+          <Card className="flex w-full flex-col justify-between p-5">
             <div>
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
@@ -1027,8 +1049,15 @@ export function DashboardView({
               </div>
             </dl>
           </Card>
+          </motion.div>
 
-          <Card className="flex flex-col justify-between p-5">
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.22, delay: STAGGER_SECONDS * 2, ease: EASE_OUT }}
+            className="flex"
+          >
+          <Card className="flex w-full flex-col justify-between p-5">
             <div>
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
@@ -1087,6 +1116,7 @@ export function DashboardView({
               </div>
             </dl>
           </Card>
+          </motion.div>
         </div>
 
         {/* Row 2: Main Valuation Chart & Compact Expandable Allocation Donut */}
@@ -1621,7 +1651,7 @@ export function DashboardView({
                     exit={{
                       opacity: 0,
                       height: 0,
-                      transition: { ...fadeQuick, opacity: { duration: 0.1 } },
+                      transition: { ...fadeExitQuick, opacity: { duration: 0.1 } },
                     }}
                     className="overflow-hidden"
                   >
@@ -1760,15 +1790,16 @@ export function DashboardView({
                   {visibleUnpriced.map((item) => {
                     const isCrypto = item.assetType === "crypto";
                     return (
-                      <Link
+                      <SharedLink
                         key={item.key}
                         href={`/holdings/${encodeURIComponent(item.symbol)}`}
+                        transitionKey={stockTransitionId(item.symbol)}
                         title={
                           isCrypto
                             ? `${formatSymbolForDisplay(item.symbol)} · Crypto pricing disabled — tap to set manual price`
                             : `${formatSymbolForDisplay(item.symbol)} · Not found on providers — tap to retry or set manual price`
                         }
-                        className="inline-flex h-7 items-center gap-1.5 rounded-[8px] border border-line bg-surface-2 px-2.5 text-[12px] transition-colors hover:border-accent/50"
+                        className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-badge)] border border-line bg-surface-2 px-2.5 text-[12px] transition-colors hover:border-accent/50"
                       >
                         <span
                           aria-hidden="true"
@@ -1783,7 +1814,7 @@ export function DashboardView({
                         >
                           {formatSymbolForDisplay(item.symbol)}
                         </span>
-                      </Link>
+                      </SharedLink>
                     );
                   })}
                   {extraUnpricedCount > 0 && (

@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { ArrowRight } from "lucide-react";
+import { AnimatedCheckbox } from "@/components/ui/animated-checkbox";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { invalidateClientCaches } from "@/lib/client/snapshot-cache";
@@ -108,14 +109,18 @@ export function TickerMigrationSheet({
             </div>
           </div>
 
-          <label className="flex cursor-pointer items-start gap-3 rounded-[12px] border border-line bg-field-bg p-3.5">
-            <input
-              type="checkbox"
+          <div className="flex items-start gap-3 rounded-[var(--radius-inner)] border border-line bg-field-bg p-3.5">
+            <AnimatedCheckbox
+              id="ticker-migration-consolidation"
               checked={applyConsolidation}
-              onChange={(e) => setApplyConsolidation(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded accent-accent"
+              onChange={setApplyConsolidation}
+              ariaLabel="Apply share consolidation"
+              className="mt-0.5"
             />
-            <div className="text-[13.5px]">
+            <label
+              htmlFor="ticker-migration-consolidation"
+              className="cursor-pointer text-[13.5px]"
+            >
               <span className="font-medium text-ink">
                 Apply {target.transition.ratioDenominator}-for-
                 {target.transition.ratioNumerator} consolidation (ex-date{" "}
@@ -133,8 +138,8 @@ export function TickerMigrationSheet({
                 already recorded the consolidation or only track a watchlist
                 item.
               </p>
-            </div>
-          </label>
+            </label>
+          </div>
 
           {error && (
             <p className="rounded-[10px] bg-loss/10 px-3 py-2 text-[13px] text-loss">

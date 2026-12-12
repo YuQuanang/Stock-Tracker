@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import { useDeferredValue, useMemo, useState } from "react";
 import {
   ArrowLeftRight,
-  ChevronDown,
   FolderPlus,
   Pencil,
   Plus,
@@ -18,11 +17,14 @@ import type { Portfolio } from "@/db/schema";
 import { PortfolioManageSheet } from "@/components/portfolios/portfolio-manage-sheet";
 import { CorporateActionsSheet } from "@/components/transactions/corporate-actions-sheet";
 import { TransactionSheet } from "@/components/transactions/transaction-sheet";
+import { BlurSwap } from "@/components/ui/blur-swap";
 import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { OriginSelect } from "@/components/ui/origin-popover";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { ShimmerText } from "@/components/ui/shimmer-text";
 import { invalidateClientCaches } from "@/lib/client/snapshot-cache";
 import { formatMoney, formatQuantity } from "@/lib/format";
 import type {
@@ -211,27 +213,22 @@ export function TransactionsView({
       {/* Responsive Apple Toolbar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[180px] flex-1 sm:flex-none">
-            <select
-              aria-label="Filter by portfolio"
+          <div className="min-w-[180px] flex-1 sm:flex-none">
+            <OriginSelect
+              ariaLabel="Filter by portfolio"
               value={selectedPortfolioId}
-              onChange={(event) => setSelectedPortfolioId(event.target.value)}
-              className="field-input h-10 appearance-none bg-surface pr-9 text-[14px] font-medium"
-            >
-              <option value="all">
-                All portfolios ({holdingsPortfolios.length})
-              </option>
-              {holdingsPortfolios.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-            <ChevronDown
-              size={16}
-              strokeWidth={2}
-              aria-hidden="true"
-              className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-2"
+              options={[
+                {
+                  value: "all",
+                  label: `All portfolios (${holdingsPortfolios.length})`,
+                },
+                ...holdingsPortfolios.map((item) => ({
+                  value: item.id,
+                  label: item.name,
+                })),
+              ]}
+              onChange={(nextId) => setSelectedPortfolioId(nextId)}
+              className="h-10 w-full bg-surface text-[14px]"
             />
           </div>
 
@@ -354,11 +351,13 @@ export function TransactionsView({
               aria-hidden="true"
               className={isRecalculatingSgd ? "animate-spin" : undefined}
             />
-            <span>
-              {isRecalculatingSgd
-                ? "Calculating SGD…"
-                : "Calculate SGD Totals"}
-            </span>
+            <BlurSwap swapKey={isRecalculatingSgd ? "calculating" : "idle"}>
+              {isRecalculatingSgd ? (
+                <ShimmerText>Calculating SGD…</ShimmerText>
+              ) : (
+                <span>Calculate SGD Totals</span>
+              )}
+            </BlurSwap>
           </Button>
         </Card>
       )}

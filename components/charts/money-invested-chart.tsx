@@ -46,7 +46,7 @@ interface HoveredInvestedState {
 function buildCashFlowMarkerPalette(theme: ChartThemePalette): TradeMarkerPalette {
   return {
     buy: theme.accent,
-    sell: "#F59E0B",
+    sell: theme.warning,
     dividend: theme.ink3,
     mixed: theme.ink2,
     ring: theme.surface,
@@ -292,7 +292,7 @@ export function MoneyInvestedChart({
           <span className="inline-flex items-center gap-1.5">
             <span
               className="h-2.5 w-2.5 rounded-full"
-              style={{ backgroundColor: "#F59E0B" }}
+              style={{ backgroundColor: palette.warning }}
             />
             Sells ({tradeCountsInWindow.sells})
           </span>

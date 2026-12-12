@@ -60,9 +60,6 @@ export class LedgerUserError extends Error {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Settings
-// ---------------------------------------------------------------------------
 
 /** Returns the single settings row, creating it with defaults on first run. */
 export async function getOrCreateSettings(db?: Database): Promise<Settings> {
@@ -95,9 +92,6 @@ export async function getOrCreateSettings(db?: Database): Promise<Settings> {
   return retry[0];
 }
 
-// ---------------------------------------------------------------------------
-// Portfolios
-// ---------------------------------------------------------------------------
 
 export async function listPortfolios(db?: Database): Promise<Portfolio[]> {
   const database = db ?? (await getDb());
@@ -269,9 +263,6 @@ export async function deletePortfolio(
   });
 }
 
-// ---------------------------------------------------------------------------
-// Instruments
-// ---------------------------------------------------------------------------
 
 export interface UpsertInstrumentInput {
   symbol: string;
@@ -661,9 +652,6 @@ export async function migrateInstrumentSymbol(
   });
 }
 
-// ---------------------------------------------------------------------------
-// Ledger <-> Finance mapping helpers
-// ---------------------------------------------------------------------------
 
 export function mapDbTransactionToFifoInput(
   row: Transaction,
@@ -753,9 +741,6 @@ async function assertInstrumentLedgerValid(params: {
 }
 
 
-// ---------------------------------------------------------------------------
-// Transactions CRUD
-// ---------------------------------------------------------------------------
 
 export interface EnrichedTransactionRow {
   id: string;
@@ -1451,9 +1436,6 @@ export async function deleteTransaction(
   });
 }
 
-// ---------------------------------------------------------------------------
-// Corporate Actions (Stock Splits)
-// ---------------------------------------------------------------------------
 
 export interface EnrichedCorporateAction {
   id: string;
@@ -1610,9 +1592,6 @@ export async function deleteCorporateSplit(
   });
 }
 
-// ---------------------------------------------------------------------------
-// Ledger Summary Snapshot (used by Transactions & Holdings views)
-// ---------------------------------------------------------------------------
 
 export interface LedgerPositionSummary {
   portfolioId: string;
@@ -1792,9 +1771,7 @@ export async function computeLedgerSummaries(
   return { positions, zeroCostBuys };
 }
 
-// ---------------------------------------------------------------------------
-// Direct Portfolio Holding Adjustment (Reconciled in the FIFO Ledger)
-// ---------------------------------------------------------------------------
+// Reconciles direct holding adjustments back into the FIFO ledger.
 
 export interface AdjustPortfolioHoldingInput {
   portfolioId: string;

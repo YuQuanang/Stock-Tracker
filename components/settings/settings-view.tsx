@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type SelectHTMLAttributes } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
@@ -18,16 +19,19 @@ import {
 import { Capacitor } from "@capacitor/core";
 import { KestrelWidget } from "@/components/app-shell/native-bridge";
 import { PortfolioRenameList } from "@/components/portfolios/portfolio-manage-sheet";
+import { BlurSwap } from "@/components/ui/blur-swap";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Disclosure } from "@/components/ui/disclosure";
 import { GainBadge } from "@/components/ui/gain-badge";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
+import { useToast } from "@/components/ui/toast";
 import type { Portfolio, Settings } from "@/db/schema";
 import {
   PRESET_BENCHMARKS,
   normalizeBenchmarkSymbol,
 } from "@/lib/benchmarks/summary";
-import { fadeQuick, springSmooth } from "@/lib/motion";
+import { fadeExitQuick, fadeQuick, sheetDismiss, springSmooth } from "@/lib/motion";
 import {
   GAIN_SCHEME_STORAGE_KEY,
   type GainColorScheme,
@@ -116,6 +120,7 @@ export function SettingsView({
   initialPortfolios = [],
 }: SettingsViewProps) {
   const router = useRouter();
+  const toast = useToast();
   const [savedSettings, setSavedSettings] = useState<Settings>(initialSettings);
   const latestSettingsRef = useRef<Settings>(initialSettings);
   const patchSeqRef = useRef(0);
@@ -219,9 +224,10 @@ export function SettingsView({
       setSavedSettings(reverted);
 
       if (seq === patchSeqRef.current) {
-        setSaveError(
-          error instanceof Error ? error.message : "Unable to update settings.",
-        );
+        const msg =
+          error instanceof Error ? error.message : "Unable to update settings.";
+        setSaveError(msg);
+        toast.error(msg);
       }
     } finally {
       if (seq === patchSeqRef.current) {
@@ -386,22 +392,23 @@ export function SettingsView({
           <motion.div
             key={saveError ? "settings-error" : "settings-status"}
             role={saveError ? "alert" : "status"}
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={fadeQuick}
-            className={`flex items-center gap-2 rounded-[12px] border px-4 py-2.5 text-[13px] ${
+            initial={{ opacity: 0, y: -6, filter: "blur(5px)" }}
+            animate={{ opacity: 1, y: 0, filter: "blur(0px)", transition: fadeQuick }}
+            exit={{ opacity: 0, y: -4, filter: "blur(4px)", transition: fadeExitQuick }}
+            className={`flex items-center gap-2 rounded-[var(--radius-inner)] border px-4 py-2.5 text-[13px] ${
               saveError
                 ? "border-loss/30 bg-loss/10 text-loss"
                 : "border-accent/30 bg-accent/10 text-accent"
             }`}
           >
-            {saveError ? (
-              <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-            ) : (
-              <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
-            )}
-            <span>{saveError ?? saveStatus}</span>
+            <BlurSwap swapKey={saveError ?? saveStatus ?? ""}>
+              {saveError ? (
+                <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+              )}
+              <span>{saveError ?? saveStatus}</span>
+            </BlurSwap>
           </motion.div>
         )}
       </AnimatePresence>
@@ -831,8 +838,62 @@ export function SettingsView({
               <option value="en-US">United States (en-US)</option>
             </SettingsSelect>
           </div>
+        </Card>
+      </section>
 
+      <section className="space-y-2.5">
+        <h2 className="px-1 text-[13px] font-medium text-ink-2">
+          Data &amp; Backups
+        </h2>
+        <Card className="divide-y divide-line">
           <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6 sm:py-4.5">
+            <div className="min-w-0">
+              <p className="font-medium text-ink">Export Portfolio Ledger</p>
+              <p className="prose-measure text-[13.5px] text-ink-2">
+                Download your lossless MSP/MSN CSV, clean normalized CSV, or full
+                JSON snapshot anytime.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <a
+                href="/api/import-export/export?format=msp"
+                className="inline-flex h-10 items-center gap-1.5 rounded-[var(--radius-control)] border border-line bg-surface-2 px-3 text-[13px] font-medium text-ink transition-colors hover:bg-surface-hover active:scale-[0.98] sm:h-9"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                MSP CSV
+              </a>
+              <a
+                href="/api/import-export/export?format=clean"
+                className="inline-flex h-10 items-center gap-1.5 rounded-[var(--radius-control)] border border-line bg-surface-2 px-3 text-[13px] font-medium text-ink transition-colors hover:bg-surface-hover active:scale-[0.98] sm:h-9"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                Clean CSV
+              </a>
+              <a
+                href="/api/import-export/export?format=backup"
+                className="inline-flex h-10 items-center gap-1.5 rounded-[var(--radius-control)] border border-line bg-surface-2 px-3 text-[13px] font-medium text-ink transition-colors hover:bg-surface-hover active:scale-[0.98] sm:h-9"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                Full JSON
+              </a>
+              <Link
+                href="/import-export"
+                className="inline-flex h-10 items-center gap-1.5 rounded-[var(--radius-control)] border border-line px-3 text-[13px] font-medium text-accent transition-colors hover:bg-accent/10 active:scale-[0.98] sm:h-9"
+              >
+                <FileUp className="h-3.5 w-3.5" aria-hidden="true" />
+                Import &amp; Export
+              </Link>
+            </div>
+          </div>
+        </Card>
+      </section>
+
+      <Disclosure
+        label="More options"
+        summary={`${savedSettings.dateFormat} · ${savedSettings.timezone} · Danger zone`}
+      >
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="min-w-0">
               <label
                 htmlFor="settings-date-format"
@@ -840,7 +901,7 @@ export function SettingsView({
               >
                 Date Format &amp; Timezone
               </label>
-              <p className="text-[13.5px] text-ink-2">
+              <p className="prose-measure text-[13.5px] text-ink-2">
                 Display preference for dates and market session timestamps.
               </p>
             </div>
@@ -879,118 +940,66 @@ export function SettingsView({
               </SettingsSelect>
             </div>
           </div>
-        </Card>
-      </section>
 
-      {/* Section 3: Data & Backups */}
-      <section className="space-y-2.5">
-        <h2 className="px-1 text-[13px] font-medium text-ink-2">
-          Data &amp; Backups
-        </h2>
-        <Card className="divide-y divide-line">
-          <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6 sm:py-4.5">
-            <div className="min-w-0">
-              <p className="font-medium text-ink">Export Portfolio Ledger</p>
-              <p className="text-[13.5px] text-ink-2">
-                Download your lossless MSP/MSN CSV, clean normalized CSV, or full
-                JSON snapshot anytime.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <a
-                href="/api/import-export/export?format=msp"
-                className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-line bg-surface-2 px-3 text-[13px] font-medium text-ink transition-colors hover:bg-surface active:scale-[0.98]"
+          <div className="border-t border-line pt-4">
+            <p className="label-caps mb-2 text-loss">Danger Zone</p>
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-[var(--radius-inner)] border border-loss/35 bg-surface p-4">
+              <div className="min-w-0 max-w-lg">
+                <p className="font-semibold text-ink">Delete All Portfolio Data</p>
+                <p className="prose-measure mt-0.5 text-[13.5px] text-ink-2">
+                  Permanently removes all portfolios, watchlists, transactions,
+                  corporate splits, CSV import history, and cached market bars,
+                  and resets settings back to factory defaults. This cannot be
+                  undone.
+                </p>
+              </div>
+              <Button
+                variant="danger"
+                onClick={() => {
+                  setConfirmText("");
+                  setDeleteError(null);
+                  setDeleteDialogOpen(true);
+                }}
               >
-                <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                MSP CSV
-              </a>
-              <a
-                href="/api/import-export/export?format=clean"
-                className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-line bg-surface-2 px-3 text-[13px] font-medium text-ink transition-colors hover:bg-surface active:scale-[0.98]"
-              >
-                <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                Clean CSV
-              </a>
-              <a
-                href="/api/import-export/export?format=backup"
-                className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-line bg-surface-2 px-3 text-[13px] font-medium text-ink transition-colors hover:bg-surface active:scale-[0.98]"
-              >
-                <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                Full JSON
-              </a>
-              <Link
-                href="/import-export"
-                className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-line px-3 text-[13px] font-medium text-accent transition-colors hover:bg-accent/8 active:scale-[0.98]"
-              >
-                <FileUp className="h-3.5 w-3.5" aria-hidden="true" />
-                Import &amp; Export
-              </Link>
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                Delete All Data
+              </Button>
             </div>
           </div>
-        </Card>
-      </section>
+        </div>
+      </Disclosure>
 
-      {/* Section 4: Danger Zone */}
-      <section className="space-y-2.5">
-        <h2 className="px-1 text-[13px] font-semibold uppercase tracking-[0.05em] text-loss">
-          Danger Zone
-        </h2>
-        <Card className="border-loss/35 p-4 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="min-w-0 max-w-lg">
-              <p className="font-semibold text-ink">Delete All Portfolio Data</p>
-              <p className="mt-0.5 text-[13.5px] text-ink-2">
-                Permanently removes all portfolios, watchlists, transactions,
-                corporate splits, CSV import history, and cached market bars, and
-                resets settings back to factory defaults. This cannot be undone.
-              </p>
-            </div>
-            <Button
-              variant="danger"
-              onClick={() => {
-                setConfirmText("");
-                setDeleteError(null);
-                setDeleteDialogOpen(true);
-              }}
-            >
-              <Trash2 className="h-4 w-4" aria-hidden="true" />
-              Delete All Data
-            </Button>
-          </div>
-        </Card>
-      </section>
-
-      {/* Confirmation Dialog Modal */}
-      <AnimatePresence>
-        {deleteDialogOpen && (
-          <motion.div
-            key="delete-all-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-all-title"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={fadeQuick}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-[#090B10]/75 p-4"
-            onClick={(e) => {
-              if (e.target === e.currentTarget && !isDeleting) {
-                setDeleteDialogOpen(false);
-              }
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Escape" && !isDeleting) {
-                setDeleteDialogOpen(false);
-              }
-            }}
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.97, y: 6 }}
-              transition={springSmooth}
-              className="w-full max-w-md"
-            >
+      {typeof document !== "undefined" &&
+        createPortal(
+          <AnimatePresence>
+            {deleteDialogOpen && (
+              <motion.div
+                key="delete-all-modal"
+                data-portal="true"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="delete-all-title"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1, transition: fadeQuick }}
+                exit={{ opacity: 0, transition: fadeExitQuick }}
+                className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/75 p-4"
+                onClick={(e) => {
+                  if (e.target === e.currentTarget && !isDeleting) {
+                    setDeleteDialogOpen(false);
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape" && !isDeleting) {
+                    setDeleteDialogOpen(false);
+                  }
+                }}
+              >
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.94, y: 8 }}
+                  animate={{ opacity: 1, scale: 1, y: 0, transition: springSmooth }}
+                  exit={{ opacity: 0, scale: 0.96, y: 4, transition: sheetDismiss }}
+                  className="w-full max-w-md"
+                >
               <Card raised className="space-y-4 p-5 sm:p-6">
                 <div className="flex items-start gap-3">
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] border border-line bg-surface-2 text-ink-2">
@@ -1049,10 +1058,12 @@ export function SettingsView({
                   </Button>
                 </div>
               </Card>
-            </motion.div>
-          </motion.div>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body,
         )}
-      </AnimatePresence>
     </div>
   );
 }

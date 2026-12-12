@@ -4,14 +4,15 @@ import {
   AlertCircle,
   Bell,
   Calculator,
-  Loader2,
-  Sparkles,
   Trash2,
+  TrendingUp,
 } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { BlurSwap } from "@/components/ui/blur-swap";
 import { Button } from "@/components/ui/button";
 import { GainBadge } from "@/components/ui/gain-badge";
 import { Sheet } from "@/components/ui/sheet";
+import { ShimmerText } from "@/components/ui/shimmer-text";
 import { invalidateClientCaches } from "@/lib/client/snapshot-cache";
 import { formatMoney, formatPercent, formatQuantity } from "@/lib/format";
 import type { PaperSimulationPreview } from "@/lib/services/watchlist";
@@ -383,20 +384,16 @@ function SimulateAlertsForm({
                 onClick={handleRunPreview}
                 disabled={isPreviewLoading}
               >
-                {isPreviewLoading ? (
-                  <>
-                    <Loader2
-                      className="h-4 w-4 animate-spin"
-                      aria-hidden="true"
-                    />
-                    Simulating...
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="h-4 w-4" aria-hidden="true" />
-                    Simulate
-                  </>
-                )}
+                <BlurSwap swapKey={isPreviewLoading ? "simulating" : "idle"}>
+                  {isPreviewLoading ? (
+                    <ShimmerText>Simulating…</ShimmerText>
+                  ) : (
+                    <>
+                      <TrendingUp className="h-4 w-4" aria-hidden="true" />
+                      <span>Simulate</span>
+                    </>
+                  )}
+                </BlurSwap>
               </Button>
             </div>
 
@@ -490,14 +487,13 @@ function SimulateAlertsForm({
           disabled={isSaving}
           className="px-4 py-2 text-[14px]"
         >
-          {isSaving ? (
-            <>
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              Saving...
-            </>
-          ) : (
-            "Save changes"
-          )}
+          <BlurSwap swapKey={isSaving ? "saving" : "idle"}>
+            {isSaving ? (
+              <ShimmerText className="!text-accent-ink">Saving…</ShimmerText>
+            ) : (
+              <span>Save changes</span>
+            )}
+          </BlurSwap>
         </Button>
       </div>
     </form>

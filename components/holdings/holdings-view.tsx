@@ -16,7 +16,6 @@ import {
   ArrowUp,
   ArrowUpDown,
   Briefcase,
-  ChevronDown,
   ChevronRight,
   Pencil,
   Plus,
@@ -37,13 +36,23 @@ import {
 } from "@/components/holdings/ticker-migration-sheet";
 import { PortfolioManageSheet } from "@/components/portfolios/portfolio-manage-sheet";
 import { TransactionSheet } from "@/components/transactions/transaction-sheet";
+import { motion } from "framer-motion";
+import { AnimatedCheckbox } from "@/components/ui/animated-checkbox";
+import { AnimatedNumber } from "@/components/ui/animated-number";
+import { BlurSwap } from "@/components/ui/blur-swap";
 import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { FilterChips } from "@/components/ui/filter-chips";
 import { GainBadge } from "@/components/ui/gain-badge";
+import { OriginSelect } from "@/components/ui/origin-popover";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { SharedLink, stockTransitionId } from "@/components/ui/shared-link";
 import { Sheet } from "@/components/ui/sheet";
+import { ShimmerText } from "@/components/ui/shimmer-text";
+import { useToast } from "@/components/ui/toast";
+import { EASE_OUT, STAGGER_SECONDS } from "@/lib/motion";
 import { usePriceFlashRef } from "@/hooks/use-price-flash";
 import { useQuotesPoll } from "@/hooks/use-quotes-poll";
 import {
@@ -268,6 +277,8 @@ export function HoldingsView({
   );
   const [searchQuery, setSearchQuery] = useState("");
   const deferredSearchQuery = useDeferredValue(searchQuery);
+  const [currencyFilter, setCurrencyFilter] = useState<"all" | "SGD" | "USD" | "other">("all");
+  const toast = useToast();
   const [editHoldingTarget, setEditHoldingTarget] =
     useState<EditHoldingTarget | null>(null);
 
@@ -542,6 +553,20 @@ export function HoldingsView({
     [buckets],
   );
 
+  const currencyCounts = useMemo(() => {
+    let sgd = 0;
+    let usd = 0;
+    let other = 0;
+    for (const row of allValuedRows) {
+      if (activeTab === "open" && !row.isOpenPosition) continue;
+      if (activeTab === "closed" && !row.isClosedPosition) continue;
+      if (row.currency === "SGD") sgd += 1;
+      else if (row.currency === "USD") usd += 1;
+      else other += 1;
+    }
+    return { all: sgd + usd + other, sgd, usd, other };
+  }, [allValuedRows, activeTab]);
+
   const visibleRows = useMemo(() => {
     const needle = deferredSearchQuery.trim().toLowerCase();
     const filtered = allValuedRows.filter((row) => {
@@ -549,6 +574,18 @@ export function HoldingsView({
         return false;
       }
       if (activeTab === "closed" && !row.isClosedPosition) {
+        return false;
+      }
+      if (currencyFilter === "SGD" && row.currency !== "SGD") {
+        return false;
+      }
+      if (currencyFilter === "USD" && row.currency !== "USD") {
+        return false;
+      }
+      if (
+        currencyFilter === "other" &&
+        (row.currency === "SGD" || row.currency === "USD")
+      ) {
         return false;
       }
       if (needle !== "") {
@@ -663,7 +700,7 @@ export function HoldingsView({
         "desc",
       );
     });
-  }, [allValuedRows, activeTab, deferredSearchQuery, sortField, sortDirection]);
+  }, [allValuedRows, activeTab, currencyFilter, deferredSearchQuery, sortField, sortDirection]);
 
   function applySortPreference(field: SortField, direction: SortDirection) {
     setSortField(field);
@@ -829,13 +866,16 @@ export function HoldingsView({
         } | null;
         throw new Error(err?.error ?? `Save failed (${response.status})`);
       }
+      const savedSymbol = overrideTarget.symbol;
       setOverrideTarget(null);
       invalidateClientCaches();
+      toast.success(`Saved price override for ${savedSymbol}`);
       router.refresh();
     } catch (error) {
-      setOverrideError(
-        error instanceof Error ? error.message : "Failed to save price override.",
-      );
+      const msg =
+        error instanceof Error ? error.message : "Failed to save price override.";
+      setOverrideError(msg);
+      toast.error(msg);
     } finally {
       setIsSavingOverride(false);
     }
@@ -976,30 +1016,24 @@ export function HoldingsView({
 
   return (
     <div className="space-y-6">
-      {/* Toolbar: Portfolio Picker + Refresh + New Transaction */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[195px] flex-1 sm:flex-none">
-            <select
-              aria-label="Select portfolio"
+          <div className="min-w-[195px] flex-1 sm:flex-none">
+            <OriginSelect
+              ariaLabel="Select portfolio"
               value={selectedPortfolioId}
-              onChange={(event) => setSelectedPortfolioId(event.target.value)}
-              className="field-input h-10 appearance-none bg-surface pr-9 text-[14px] font-medium"
-            >
-              <option value="all">
-                All portfolios ({holdingsPortfolios.length})
-              </option>
-              {holdingsPortfolios.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-            <ChevronDown
-              size={16}
-              strokeWidth={1.9}
-              aria-hidden="true"
-              className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-2"
+              options={[
+                {
+                  value: "all",
+                  label: `All portfolios (${holdingsPortfolios.length})`,
+                },
+                ...holdingsPortfolios.map((item) => ({
+                  value: item.id,
+                  label: item.name,
+                })),
+              ]}
+              onChange={(nextId) => setSelectedPortfolioId(nextId)}
+              className="h-10 w-full bg-surface text-[14px]"
             />
           </div>
 
@@ -1020,7 +1054,7 @@ export function HoldingsView({
             disabled={isRefreshing}
           >
             <RefreshCw
-              size={16}
+              size={15}
               strokeWidth={1.9}
               aria-hidden="true"
               className={
@@ -1029,13 +1063,23 @@ export function HoldingsView({
                   : undefined
               }
             />
-            <span>
-              {isRefreshing
-                ? "Refreshing…"
-                : isRevalidatingSnapshot
-                  ? "Syncing…"
-                  : "Refresh"}
-            </span>
+            <BlurSwap
+              swapKey={
+                isRefreshing
+                  ? "refreshing"
+                  : isRevalidatingSnapshot
+                    ? "syncing"
+                    : "idle"
+              }
+            >
+              {isRefreshing ? (
+                <ShimmerText>Refreshing…</ShimmerText>
+              ) : isRevalidatingSnapshot ? (
+                <ShimmerText>Syncing…</ShimmerText>
+              ) : (
+                <span>Refresh</span>
+              )}
+            </BlurSwap>
           </Button>
         </div>
 
@@ -1049,15 +1093,26 @@ export function HoldingsView({
         </Button>
       </div>
 
-      {/* Base-Currency KPI Summary Strip */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="p-4 sm:p-5">
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.22, delay: 0, ease: EASE_OUT }}
+          className="flex"
+        >
+        <Card className="w-full p-4 sm:p-5">
           <p className="text-[12px] font-medium text-ink-2">
             Open Market Value ({summary.baseCurrency})
           </p>
           <FlashText value={Number(summary.totalMarketValueInBase)}>
-            <p className="num mt-1.5 text-[24px] font-semibold tracking-tight text-ink">
-              {formatMoney(summary.totalMarketValueInBase, summary.baseCurrency)}
+            <p className="mt-1.5 text-[24px] font-semibold tracking-tight text-ink">
+              <AnimatedNumber
+                value={formatMoney(
+                  summary.totalMarketValueInBase,
+                  summary.baseCurrency,
+                )}
+                numericValue={Number(summary.totalMarketValueInBase)}
+              />
             </p>
           </FlashText>
           <p className="num mt-1.5 text-[12px] text-ink-2">
@@ -1065,8 +1120,15 @@ export function HoldingsView({
             {formatMoney(summary.totalCostBasisInBase, summary.baseCurrency)}
           </p>
         </Card>
+        </motion.div>
 
-        <Card className="p-4 sm:p-5">
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.22, delay: STAGGER_SECONDS, ease: EASE_OUT }}
+          className="flex"
+        >
+        <Card className="w-full p-4 sm:p-5">
           <p className="text-[12px] font-medium text-ink-2">
             {market.anyMarketOpen ? "Day Change" : "Last Close Change"} (
             {summary.baseCurrency})
@@ -1082,9 +1144,9 @@ export function HoldingsView({
           summary.totalExtendedChangeInBase !== null &&
           summary.totalExtendedChangeInBase !== undefined ? (
             <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-line pt-2.5">
-              <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-amber-400/25 bg-amber-400/10 px-2 py-0.5 text-[12px] font-medium text-amber-400">
+              <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-extended/25 bg-extended/10 px-2 py-0.5 text-[12px] font-medium text-extended">
                 <span
-                  className="h-1.5 w-1.5 rounded-full bg-amber-400"
+                  className="h-1.5 w-1.5 rounded-full bg-extended"
                   aria-hidden="true"
                 />
                 {summary.extendedSessionLabel}
@@ -1104,8 +1166,15 @@ export function HoldingsView({
             </p>
           )}
         </Card>
+        </motion.div>
 
-        <Card className="p-4 sm:p-5">
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.22, delay: STAGGER_SECONDS * 2, ease: EASE_OUT }}
+          className="flex"
+        >
+        <Card className="w-full p-4 sm:p-5">
           <p className="text-[12px] font-medium text-ink-2">
             Unrealized P&L ({summary.baseCurrency})
           </p>
@@ -1120,8 +1189,15 @@ export function HoldingsView({
             Includes FX return vs purchase date
           </p>
         </Card>
+        </motion.div>
 
-        <Card className="p-4 sm:p-5">
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.22, delay: STAGGER_SECONDS * 3, ease: EASE_OUT }}
+          className="flex"
+        >
+        <Card className="w-full p-4 sm:p-5">
           <p className="text-[12px] font-medium text-ink-2">
             Realized + Dividends ({summary.baseCurrency})
           </p>
@@ -1136,6 +1212,7 @@ export function HoldingsView({
             {formatMoney(summary.totalDividendsInBase, summary.baseCurrency)}
           </p>
         </Card>
+        </motion.div>
       </div>
 
       {/* Compact Jump Banner for Unpriced Open Positions -> #not-found */}
@@ -1177,7 +1254,7 @@ export function HoldingsView({
         </div>
       )}
 
-      {/* Open / Closed Segmented Control + Sort + Search */}
+      <div className="space-y-2.5">
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <SegmentedControl
           ariaLabel="Position status"
@@ -1189,53 +1266,63 @@ export function HoldingsView({
 
         <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
           <div className="flex items-center gap-2">
-            <div className="relative flex-1 sm:w-[195px] sm:flex-none">
-              <select
-                aria-label="Sort holdings"
+            <div className="flex-1 sm:w-[205px] sm:flex-none">
+              <OriginSelect<SortField>
+                ariaLabel="Sort holdings"
                 value={sortField}
-                onChange={(event) => {
-                  const nextField = event.target.value as SortField;
+                align="end"
+                options={[
+                  {
+                    value: "default",
+                    label:
+                      activeTab === "open"
+                        ? "Sort: Default (Value)"
+                        : "Sort: Default (Realized)",
+                  },
+                  {
+                    value: "value",
+                    label:
+                      activeTab === "open"
+                        ? "Sort: Market value"
+                        : "Sort: Dividends",
+                  },
+                  {
+                    value: "unrealized",
+                    label:
+                      activeTab === "open"
+                        ? "Sort: Unrealized P&L"
+                        : "Sort: Realized P&L",
+                  },
+                  { value: "totalReturn", label: "Sort: Total return" },
+                  { value: "dayChange", label: "Sort: Day change" },
+                  ...(summary.extendedSessionLabel
+                    ? [
+                        {
+                          value: "extendedChange" as const,
+                          label: `Sort: ${summary.extendedSessionLabel}`,
+                        },
+                      ]
+                    : []),
+                  { value: "price", label: "Sort: Price" },
+                  {
+                    value: "shares",
+                    label:
+                      activeTab === "open"
+                        ? "Sort: Shares"
+                        : "Sort: Closed trades",
+                  },
+                  ...(activeTab === "open"
+                    ? [{ value: "weight" as const, label: "Sort: Weight" }]
+                    : []),
+                  { value: "symbol", label: "Sort: Symbol" },
+                ]}
+                onChange={(nextField) =>
                   applySortPreference(
                     nextField,
                     nextField === "symbol" ? "asc" : "desc",
-                  );
-                }}
-                className="field-input h-9.5 appearance-none bg-surface pr-8 text-[13.5px]"
-              >
-                <option value="default">
-                  {activeTab === "open"
-                    ? "Sort: Default (Value)"
-                    : "Sort: Default (Realized)"}
-                </option>
-                <option value="value">
-                  {activeTab === "open" ? "Sort: Market value" : "Sort: Dividends"}
-                </option>
-                <option value="unrealized">
-                  {activeTab === "open"
-                    ? "Sort: Unrealized P&L"
-                    : "Sort: Realized P&L"}
-                </option>
-                <option value="totalReturn">Sort: Total return</option>
-                <option value="dayChange">Sort: Day change</option>
-                {summary.extendedSessionLabel && (
-                  <option value="extendedChange">
-                    Sort: {summary.extendedSessionLabel}
-                  </option>
-                )}
-                <option value="price">Sort: Price</option>
-                <option value="shares">
-                  {activeTab === "open" ? "Sort: Shares" : "Sort: Closed trades"}
-                </option>
-                {activeTab === "open" && (
-                  <option value="weight">Sort: Weight</option>
-                )}
-                <option value="symbol">Sort: Symbol</option>
-              </select>
-              <ChevronDown
-                size={16}
-                strokeWidth={1.9}
-                aria-hidden="true"
-                className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-2"
+                  )
+                }
+                className="h-9.5 w-full bg-surface text-[13.5px]"
               />
             </div>
 
@@ -1285,12 +1372,53 @@ export function HoldingsView({
         </div>
       </div>
 
-      {/* Mobile Holdings List (< 768px) */}
+      {currencyCounts.all > 0 &&
+        (currencyCounts.sgd > 0 || currencyCounts.usd > 0 || currencyCounts.other > 0) && (
+          <FilterChips
+            ariaLabel="Filter holdings by currency"
+            value={currencyFilter}
+            onChange={setCurrencyFilter}
+            options={[
+              { value: "all", label: "All currencies", count: currencyCounts.all },
+              ...(currencyCounts.sgd > 0
+                ? [{ value: "SGD" as const, label: "SGD", count: currencyCounts.sgd }]
+                : []),
+              ...(currencyCounts.usd > 0
+                ? [{ value: "USD" as const, label: "USD", count: currencyCounts.usd }]
+                : []),
+              ...(currencyCounts.other > 0
+                ? [
+                    {
+                      value: "other" as const,
+                      label: "Other",
+                      count: currencyCounts.other,
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        )}
+      </div>
+
       {!hideEmptyPricedLists && (
         <Card className="divide-y divide-line overflow-hidden md:hidden">
           {pricedVisibleRows.length === 0 ? (
-            <div className="px-4 py-10 text-center text-[14px] text-ink-2">
-              No {activeTab} positions match the current filter.
+            <div className="space-y-3 px-4 py-10 text-center">
+              <p className="text-[14px] text-ink-2">
+                No {activeTab} positions match the current filter.
+              </p>
+              {(searchQuery !== "" || currencyFilter !== "all") && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setCurrencyFilter("all");
+                  }}
+                >
+                  Clear filters
+                </Button>
+              )}
             </div>
           ) : (
             pricedVisibleRows.map((row) => {
@@ -1300,7 +1428,11 @@ export function HoldingsView({
                 key={row.key}
                 className="cv-card px-4 py-3.5 transition-colors hover:bg-surface-2"
               >
-                <Link href={detailHref} className="block">
+                <SharedLink
+                  href={detailHref}
+                  transitionKey={stockTransitionId(row.symbol)}
+                  className="block"
+                >
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
@@ -1320,11 +1452,13 @@ export function HoldingsView({
                       </p>
                     </div>
 
-                    <Sparkline
-                      values={row.sparklineCloses}
-                      width={68}
-                      height={26}
-                    />
+                    <div className="shrink-0 pl-1">
+                      <Sparkline
+                        values={row.sparklineCloses}
+                        width={54}
+                        height={24}
+                      />
+                    </div>
 
                     <div className="shrink-0 text-right">
                       <FlashText
@@ -1359,12 +1493,12 @@ export function HoldingsView({
                       </div>
                     </div>
                   </div>
-                </Link>
+                </SharedLink>
 
                 {activeTab === "open" &&
                   (row.dayChangeAmount !== null ||
                     row.extendedChangeAmount !== null) && (
-                    <div className="mt-2.5 space-y-2 rounded-[10px] border border-line/70 bg-surface-2/65 px-3 py-2 text-[12.5px]">
+                    <div className="mt-2.5 space-y-2 rounded-[var(--radius-control)] border border-line/70 bg-surface-2/65 px-3 py-2 text-[12.5px]">
                       {row.dayChangeAmount !== null && (
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-ink-2">
@@ -1390,10 +1524,10 @@ export function HoldingsView({
                           >
                             <span className="inline-flex items-center gap-1.5">
                               <span
-                                className="h-1.5 w-1.5 rounded-full bg-amber-400"
+                                className="h-1.5 w-1.5 rounded-full bg-extended"
                                 aria-hidden="true"
                               />
-                              <span className="font-medium text-amber-400">
+                              <span className="font-medium text-extended">
                                 {row.extendedLabel ?? row.extendedShortLabel}
                               </span>
                               {row.extendedUnitPrice && (
@@ -1675,7 +1809,21 @@ export function HoldingsView({
                       colSpan={activeTab === "open" ? 10 : 9}
                       className="px-4 py-12 text-center text-ink-2"
                     >
-                      No {activeTab} positions match the current filter.
+                      <p>No {activeTab} positions match the current filter.</p>
+                      {(searchQuery !== "" || currencyFilter !== "all") && (
+                        <div className="mt-3">
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => {
+                              setSearchQuery("");
+                              setCurrencyFilter("all");
+                            }}
+                          >
+                            Clear filters
+                          </Button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ) : (
@@ -1688,18 +1836,21 @@ export function HoldingsView({
                   return (
                     <tr
                       key={row.key}
+                      onMouseEnter={() => router.prefetch(detailHref)}
+                      onPointerDown={() => router.prefetch(detailHref)}
                       onClick={() => router.push(detailHref)}
                       className="cursor-pointer transition-colors hover:bg-surface-2"
                     >
                       <td className="py-3 pl-4 pr-2">
                         <div className="flex items-center gap-1.5">
-                          <Link
+                          <SharedLink
                             href={detailHref}
+                            transitionKey={stockTransitionId(row.symbol)}
                             onClick={(e) => e.stopPropagation()}
                             className="font-mono text-[13.5px] font-semibold text-ink hover:text-accent"
                           >
                             <span>{row.symbol}</span>
-                          </Link>
+                          </SharedLink>
                           {exchangeLabel && (
                             <span className="rounded-[6px] bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium text-ink-3">
                               {exchangeLabel}
@@ -2200,14 +2351,18 @@ export function HoldingsView({
       >
         {overrideTarget && (
           <form onSubmit={handleOverrideSubmit} className="space-y-4">
-            <label className="flex cursor-pointer items-start gap-3 rounded-[12px] border border-line bg-field-bg p-3.5">
-              <input
-                type="checkbox"
+            <div className="flex items-start gap-3 rounded-[var(--radius-inner)] border border-line bg-field-bg p-3.5">
+              <AnimatedCheckbox
+                id="holdings-override-delisted"
                 checked={isDelistedInput}
-                onChange={(e) => setIsDelistedInput(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded accent-accent"
+                onChange={setIsDelistedInput}
+                ariaLabel="Mark as delisted or worthless"
+                className="mt-0.5"
               />
-              <div className="text-[13.5px]">
+              <label
+                htmlFor="holdings-override-delisted"
+                className="cursor-pointer text-[13.5px]"
+              >
                 <span className="font-medium text-ink">
                   Mark as delisted or worthless
                 </span>
@@ -2216,8 +2371,8 @@ export function HoldingsView({
                   {formatMoney(0, overrideTarget.currency)} unless a custom
                   liquidation/recovery price is entered below.
                 </p>
-              </div>
-            </label>
+              </label>
+            </div>
 
             <div>
               <label

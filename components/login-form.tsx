@@ -1,20 +1,22 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
 import { motion } from "framer-motion";
+import { useState, type FormEvent } from "react";
+import { BlurSwap } from "@/components/ui/blur-swap";
 import { BrandLogo } from "@/components/ui/brand-logo";
 import { Button } from "@/components/ui/button";
+import { ShimmerText } from "@/components/ui/shimmer-text";
 import { APP_NAME } from "@/lib/brand";
 import { springSmooth } from "@/lib/motion";
 
 interface LoginFormProps {
-  /** Already sanitised on the server by getSafeNextPath. */
   nextPath: string;
 }
 
 export function LoginForm({ nextPath }: LoginFormProps) {
   const [password, setPassword] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorEpoch, setErrorEpoch] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
@@ -31,16 +33,17 @@ export function LoginForm({ nextPath }: LoginFormProps) {
       });
 
       if (response.ok) {
-        // Full document navigation guarantees the new session cookie is sent cleanly
-        // past any proxy/CDN caches without a stale /login RSC payload bouncing back.
+        /* Full navigation sends the new cookie past any cached /login RSC payload. */
         window.location.assign(nextPath);
         return;
       }
 
       const body = (await response.json().catch(() => null)) as { error?: string } | null;
-      setErrorMessage(body?.error ?? "Something went wrong. Please try again.");
+      setErrorMessage(body?.error ?? "Incorrect password. Please try again.");
+      setErrorEpoch((n) => n + 1);
     } catch {
       setErrorMessage("Could not reach the server. Check your connection and try again.");
+      setErrorEpoch((n) => n + 1);
     } finally {
       setIsSubmitting(false);
     }
@@ -56,32 +59,36 @@ export function LoginForm({ nextPath }: LoginFormProps) {
     >
       <div className="mb-6 flex flex-col items-center text-center">
         <BrandLogo size={48} className="mb-4" />
-        <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-ink">
+        <h1 className="text-balance text-[20px] font-semibold tracking-[-0.015em] text-ink">
           {APP_NAME}
         </h1>
-        <p className="mt-1 text-[14px] text-ink-2">Enter your password to continue.</p>
+        <p className="mt-1 text-pretty text-[14px] text-ink-2">
+          Enter your password to unlock your portfolio.
+        </p>
       </div>
 
       <label htmlFor="password" className="sr-only">
         Password
       </label>
-      <input
-        id="password"
-        name="password"
-        type="password"
-        autoComplete="current-password"
-        autoFocus
-        required
-        value={password}
-        onChange={(event) => setPassword(event.target.value)}
-        aria-invalid={errorMessage !== null}
-        aria-describedby={errorMessage !== null ? "login-error" : undefined}
-        placeholder="Password"
-        className="field-input h-11 px-3.5 text-[16px] sm:text-[14px]"
-      />
+      <div key={errorEpoch} className={errorEpoch > 0 ? "error-shake" : undefined}>
+        <input
+          id="password"
+          name="password"
+          type="password"
+          autoComplete="current-password"
+          autoFocus
+          required
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          aria-invalid={errorMessage !== null}
+          aria-describedby={errorMessage !== null ? "login-error" : undefined}
+          placeholder="Password"
+          className="field-input h-11 px-3.5 text-[16px] sm:text-[14px]"
+        />
+      </div>
 
       {errorMessage !== null && (
-        <p id="login-error" role="alert" className="mt-3 text-[14px] text-loss">
+        <p id="login-error" role="alert" className="mt-3 text-pretty text-[13.5px] text-loss">
           {errorMessage}
         </p>
       )}
@@ -91,9 +98,14 @@ export function LoginForm({ nextPath }: LoginFormProps) {
         disabled={isSubmitting || password === ""}
         className="mt-5 w-full"
       >
-        {isSubmitting ? "Signing in…" : "Sign in"}
+        <BlurSwap swapKey={isSubmitting ? "submitting" : "idle"}>
+          {isSubmitting ? (
+            <ShimmerText className="!text-accent-ink">Signing in…</ShimmerText>
+          ) : (
+            <span>Sign in</span>
+          )}
+        </BlurSwap>
       </Button>
     </motion.form>
   );
 }
-

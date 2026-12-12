@@ -3,7 +3,7 @@
 import { BenchmarksView } from "@/components/benchmarks/benchmarks-view";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
-import { Skeleton } from "@/components/ui/skeleton";
+import { DelayedSkeletonGate, Skeleton } from "@/components/ui/skeleton";
 import { useInstantCachedSnapshot } from "@/lib/client/snapshot-cache";
 import type { PortfolioAnalyticsSnapshot } from "@/lib/services/analytics";
 
@@ -26,7 +26,8 @@ export default function BenchmarksLoading() {
   }
 
   return (
-    <div className="space-y-6" aria-busy="true" aria-label="Loading benchmarks">
+    <DelayedSkeletonGate>
+      <div className="space-y-6" aria-busy="true" aria-label="Loading benchmarks">
       {/* Header + Scope Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-2">
@@ -61,7 +62,8 @@ export default function BenchmarksLoading() {
           </Card>
         ))}
       </div>
-    </div>
+      </div>
+    </DelayedSkeletonGate>
   );
 }
 

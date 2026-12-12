@@ -152,9 +152,7 @@ export function writeMspCsv(groups: MspExportSymbolGroup[]): string {
   return `${lines.join("\n")}\n`;
 }
 
-// ---------------------------------------------------------------------------
-// Clean Modern CSV Export (with Spreadsheet Formula-Injection Guard)
-// ---------------------------------------------------------------------------
+// Escapes formula-leading characters (=, +, -, @) for spreadsheet safety.
 
 const FORMULA_TRIGGER_PREFIX = /^[=+\-@\t\r]/;
 
@@ -263,9 +261,6 @@ export function writeCleanCsv(rows: CleanCsvRowInput[]): string {
   return `${lines.join("\n")}\n`;
 }
 
-// ---------------------------------------------------------------------------
-// Rejected Rows CSV Writer
-// ---------------------------------------------------------------------------
 
 export function writeRejectedRowsCsv(
   originalHeaders: string[],
